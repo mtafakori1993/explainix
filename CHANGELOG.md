@@ -3,6 +3,16 @@
 All notable changes to Explainix are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.2] — Process review hotfix (panel freeze / dead buttons)
+
+### Fixed
+
+- **A dismissed review could never be dismissed** — cancelling or closing a result instantly re-opened the same review (auto-review re-picked the job it had just shown), wedging the panel and making every button appear dead. Presented results are now tracked for the session and never auto-reopened; **Open** in the Process Manager still reopens any result on demand.
+- **Panel stuck in “streaming” after completion** — the result view (Insert Comments / Regenerate / Cancel) now appears automatically as soon as a process finishes and the panel is free; an ignored completion notification no longer leaves the panel spinning with the Insert button hidden.
+- **Stop button did nothing** — the in-panel Stop action is now wired to the running request's cancellation token and actually kills the in-flight generation (fetch abort / Codex child-process kill).
+- **Silent “Open” while a process runs** — clicking Open/View during an active generation now confirms with a notice that the result opens automatically when the current process finishes, instead of doing nothing.
+
+
 ## [1.2.1] — Queue reliability refinements
 
 ### Added

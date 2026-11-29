@@ -36,7 +36,7 @@ Explainix یک دستیار آموزشی و توضیح‌دهنده‌ی کد م
 ### نصب از فایل بسته‌ی VSIX
 
 ```bash
-code --install-extension explainix-1.2.1.vsix
+code --install-extension explainix-1.2.2.vsix
 ```
 
 سپس VS Code را دوباره بارگذاری (Reload) کنید. آیکون Explainix را در Activity Bar می‌بینید.
@@ -45,8 +45,8 @@ code --install-extension explainix-1.2.1.vsix
 
 ```bash
 npm install
-npm run package        # ساخت فایل explainix-1.2.1.vsix
-code --install-extension explainix-1.2.1.vsix
+npm run package        # ساخت فایل explainix-1.2.2.vsix
+code --install-extension explainix-1.2.2.vsix
 ```
 
 ---
@@ -313,13 +313,13 @@ npm run compile          # باندل توسعه با esbuild → dist/extension
 npm run lint             # بررسی سخت‌گیرانه‌ی TypeScript
 npm run test:unit        # تست‌های واحد (mocha)
 npm run test:integration # تست‌های یکپارچه داخل VS Code واقعی
-npm run package          # ساخت explainix-1.2.1.vsix
+npm run package          # ساخت explainix-1.2.2.vsix
 ```
 
 نصب بسته‌ی نهایی:
 
 ```bash
-code --install-extension explainix-1.2.1.vsix
+code --install-extension explainix-1.2.2.vsix
 ```
 
 ---

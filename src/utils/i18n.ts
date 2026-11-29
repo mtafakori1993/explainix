@@ -65,6 +65,7 @@ export type MessageKey =
   | 'queueCleared'
   | 'queueRetryQueued'
   | 'queueReviewBusy'
+  | 'queueReviewPending'
   | 'queueJobDocMissing'
   | 'queueJobStale'
   | 'queueInterrupted';
@@ -138,6 +139,7 @@ const en: Dict = {
   queueCleared: 'Finished processes were cleared.',
   queueRetryQueued: 'The request was re-queued.',
   queueReviewBusy: 'A review is already open — finish it first (the result stays in the Process Manager).',
+  queueReviewPending: 'Result received — it opens automatically when the current process finishes.',
   queueJobDocMissing: 'The document for this request is no longer available.',
   queueJobStale: 'The code changed since this request was submitted — the explanation may no longer align. Re-select and submit again if needed.',
   queueInterrupted: 'interrupted by reload — use Retry to run it again',
@@ -209,6 +211,7 @@ const fa: Dict = {
   queueCleared: 'پردازش‌های پایان‌یافته پاک شدند.',
   queueRetryQueued: 'درخواست دوباره به صف اضافه شد.',
   queueReviewBusy: 'یک بازبینی از قبل باز است — ابتدا همان را تمام کنید (نتیجه در مدیریت پردازش‌ها می‌ماند).',
+  queueReviewPending: 'نتیجه دریافت شد — پس از پایان پردازش فعلی به‌صورت خودکار باز می‌شود.',
   queueJobDocMissing: 'سند مربوط به این درخواست دیگر در دسترس نیست.',
   queueJobStale: 'کد از زمان ثبت این درخواست تغییر کرده است؛ ممکن است توضیح دیگر منطبق نباشد. در صورت نیاز دوباره انتخاب و ارسال کنید.',
   queueInterrupted: 'به دلیل بارگذاری مجدد قطع شد — برای اجرای دوباره از «تلاش دوباره» استفاده کنید',

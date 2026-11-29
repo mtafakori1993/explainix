@@ -24,7 +24,7 @@ import type { SecretManager } from '../security/SecretManager';
 import { t } from '../utils/i18n';
 import { logger } from '../utils/logger';
 import { describeError, isCancellation } from '../commands/shared';
-import { estimateProgress, estimateRemainingMs } from './format';
+import { estimateProgress, estimateRemainingMs, pickNextReviewJob } from './format';
 import {
   createJobExecutor,
   insertFileResult,
@@ -71,6 +71,10 @@ export class QueueController {
   private readonly streaming = new Map<string, StreamingState>();
   private reviewSessionActive = false;
   private pendingReviewId: string | undefined;
+  /** The job currently shown in the review panel (silences same-job "View" clicks). */
+  private activeReviewJobId: string | undefined;
+  /** Jobs already presented this session — a dismissed review is never auto-reopened. */
+  private readonly presentedReviews = new Set<string>();
   private viewBridge: QueueViewBridge | undefined;
   private statusBar: vscode.StatusBarItem | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -184,6 +188,12 @@ export class QueueController {
       this.running.delete(job.id);
       this.chunkStats.delete(job.id);
       this.streaming.delete(job.id);
+      // The job is out of `running` now, so a review can start safely. This
+      // also delivers a deferred "Open" and — crucially — pulls a finished
+      // result into the panel right away, instead of leaving it stuck in the
+      // streaming phase when the completion notification is ignored.
+      this.deps.preview.setStopHandler(undefined);
+      this.maybeAutoReview();
     }
   }
 
@@ -196,9 +206,9 @@ export class QueueController {
     );
     if (picked === view) {
       await this.openReview(job.id);
-      return;
     }
-    this.maybeAutoReview();
+    // Auto-review is driven by runJob's cleanup (maybeAutoReview), so an
+    // ignored notification never leaves the panel stuck in the streaming phase.
   }
 
   private async onJobFailed(job: QueueJob): Promise<void> {
@@ -223,6 +233,9 @@ export class QueueController {
         const sessionOwnsPanel = this.reviewSessionActive;
         if (!sessionOwnsPanel) {
           this.deps.preview.beginStream(language, depth, meta);
+          // The in-panel Stop button cancels the owning job's token, which
+          // kills the in-flight request (abort / child-process kill).
+          this.deps.preview.setStopHandler(() => this.running.get(jobId)?.cancel());
         }
         this.streaming.set(jobId, {
           jobId,
@@ -251,6 +264,7 @@ export class QueueController {
       onStreamingEnd: (jobId) => {
         // Buffered chunks are no longer needed: the job result holds the text.
         this.streaming.delete(jobId);
+        this.deps.preview.setStopHandler(undefined);
       },
     };
   }
@@ -275,12 +289,16 @@ export class QueueController {
   async openReview(jobId: string): Promise<void> {
     const language = readSettings().language;
     if (this.reviewSessionActive) {
+      if (this.activeReviewJobId === jobId) {
+        return; // this exact result is already on screen — no busy toast
+      }
       vscode.window.showInformationMessage(t('queueReviewBusy', language));
       return;
     }
     if (this.running.size > 0) {
       // A generation is streaming into the panel; review once it settles.
       this.pendingReviewId = jobId;
+      vscode.window.showInformationMessage(t('queueReviewPending', language));
       return;
     }
     const job = this.queue
@@ -289,6 +307,9 @@ export class QueueController {
     if (!job) {
       return;
     }
+    // Mark presented BEFORE the session starts so a Cancel/close can never
+    // trigger an immediate auto-reopen of the same result (frozen-panel bug).
+    this.presentedReviews.add(job.id);
     if (job.spec.kind === 'project') {
       await openProjectResult(job, language);
       this.queue.markReviewed(job.id);
@@ -299,6 +320,7 @@ export class QueueController {
     const settings = readSettings();
     panel.finish(job.result!.rawText, job.result!.usage, settings.language, job.result!.meta as PreviewMeta);
     this.reviewSessionActive = true;
+    this.activeReviewJobId = job.id;
     try {
       const action = await panel.waitAction();
       if (action.type === 'accept') {
@@ -317,22 +339,20 @@ export class QueueController {
       vscode.window.showErrorMessage(describeError(err, language));
     } finally {
       this.reviewSessionActive = false;
+      this.activeReviewJobId = undefined;
       this.flushPendingStream();
       this.maybeAutoReview();
     }
   }
 
-  /** Opens the newest unreviewed completed job when the panel is free. */
+  /** Opens the newest unseen completed job when the panel is free. */
   private maybeAutoReview(): void {
     if (this.reviewSessionActive || this.running.size > 0) {
       return;
     }
     const jobs = this.queue.snapshot().jobs;
-    const pending = this.pendingReviewId
-      ? jobs.find((j) => j.id === this.pendingReviewId && j.status === 'completed')
-      : undefined;
+    const next = pickNextReviewJob(jobs, { pendingJobId: this.pendingReviewId, presented: this.presentedReviews });
     this.pendingReviewId = undefined;
-    const next = pending ?? [...jobs].reverse().find((j) => j.status === 'completed' && !j.reviewed && j.result);
     if (next) {
       void this.openReview(next.id).catch((err) => logger.error('auto review failed', err));
     }

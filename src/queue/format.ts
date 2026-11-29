@@ -3,7 +3,7 @@
  * estimation and status labels — shared by the controller and tests.
  */
 import type { CommentLanguage } from '../types';
-import type { JobStatus } from './types';
+import type { JobStatus, QueueJob } from './types';
 
 const CHAR_PER_TOKEN = 3;
 /** Never advertise more than this while streaming (the tail is unpredictable). */
@@ -111,4 +111,30 @@ export function statusLabel(status: JobStatus, language: CommentLanguage): strin
     case 'cancelled':
       return 'Cancelled';
   }
+}
+
+/**
+ * Picks the next completed job to present for review.
+ *
+ * Loop-prevention contract (regression guard for the frozen-panel bug): a job
+ * whose review the user already saw and dismissed (Cancel / close) is never
+ * auto-reopened — `presented` records every job whose review session actually
+ * started. An explicit pending request ("Open" clicked while another process
+ * was running) always wins over the newest result.
+ * Pure and VS Code–independent so the controller behavior stays testable.
+ */
+export function pickNextReviewJob(
+  jobs: QueueJob[],
+  options: { pendingJobId?: string; presented?: ReadonlySet<string> },
+): QueueJob | undefined {
+  const presented = options.presented ?? new Set<string>();
+  const pending = options.pendingJobId
+    ? jobs.find((j) => j.id === options.pendingJobId && j.status === 'completed' && j.result)
+    : undefined;
+  if (pending) {
+    return pending;
+  }
+  return [...jobs]
+    .reverse()
+    .find((j) => j.status === 'completed' && !j.reviewed && j.result && !presented.has(j.id));
 }

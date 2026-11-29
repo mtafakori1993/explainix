@@ -3,7 +3,24 @@
 All notable changes to Explainix are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.1] — Queue reliability refinements
+
+### Added
+
+- **Queued-job ETA propagation** — estimated remaining time for queued requests is recalculated and pushed to the Process Manager (`setQueuedEta` / `setQueuedEtas`), so the queue view stays accurate while earlier jobs drain.
+
+### Changed
+
+- **Permanent process history** — completed, failed and cancelled requests are no longer trimmed or bulk-cleared; history is kept until explicit per-process deletion. `Clear Completed` is now a compatibility no-op.
+- **Retry-safe submissions** — duplicate-signature rejection was removed: every submission owns an independent workspace, making retry and regenerate safe even when the input matches an active request.
+
+### Fixed
+
+- **Codex CLI availability probe could hang** — the `--version` probe now always settles via a bounded timeout (clamped to 1–10 s) that kills the child process and reports the CLI as unavailable instead of leaving availability checks pending.
+
 ## [1.2.0] — OpenRouter, Codex model discovery, Process Queue
+
+
 
 ### Added
 

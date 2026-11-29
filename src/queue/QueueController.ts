@@ -70,7 +70,6 @@ export class QueueController {
   private readonly chunkStats = new Map<string, { chars: number; startedAt: number; lastPush: number }>();
   private readonly streaming = new Map<string, StreamingState>();
   private reviewSessionActive = false;
-  private pendingReviewId: string | undefined;
   /** The job currently shown in the review panel (silences same-job "View" clicks). */
   private activeReviewJobId: string | undefined;
   /** Jobs already presented this session — a dismissed review is never auto-reopened. */
@@ -295,11 +294,13 @@ export class QueueController {
       vscode.window.showInformationMessage(t('queueReviewBusy', language));
       return;
     }
-    if (this.running.size > 0) {
-      // A generation is streaming into the panel; review once it settles.
-      this.pendingReviewId = jobId;
-      vscode.window.showInformationMessage(t('queueReviewPending', language));
-      return;
+    // Completed results are readable independently of the running process:
+    // take the panel right now and buffer the streaming job's chunks — the
+    // live stream resumes automatically when this review closes.
+    for (const state of this.streaming.values()) {
+      if (!state.buffered) {
+        state.buffered = [];
+      }
     }
     const job = this.queue
       .snapshot()
@@ -351,8 +352,7 @@ export class QueueController {
       return;
     }
     const jobs = this.queue.snapshot().jobs;
-    const next = pickNextReviewJob(jobs, { pendingJobId: this.pendingReviewId, presented: this.presentedReviews });
-    this.pendingReviewId = undefined;
+    const next = pickNextReviewJob(jobs, { presented: this.presentedReviews });
     if (next) {
       void this.openReview(next.id).catch((err) => logger.error('auto review failed', err));
     }

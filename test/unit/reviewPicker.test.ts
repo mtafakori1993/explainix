@@ -23,24 +23,12 @@ describe('pickNextReviewJob', () => {
 
   it('picks the newest unreviewed completed job', () => {
     assert.equal(pickNextReviewJob([a, b], {}), b);
-  });
-
-  it('prefers an explicit pending request over the newest result', () => {
-    assert.equal(pickNextReviewJob([a, b], { pendingJobId: 'a' }), a);
+    assert.equal(pickNextReviewJob([b, a]), a);
   });
 
   it('never re-presents a dismissed result (cancel → auto-reopen loop regression)', () => {
     assert.equal(pickNextReviewJob([a, b], { presented: new Set(['b']) }), a);
     assert.equal(pickNextReviewJob([a], { presented: new Set(['a']) }), undefined);
-  });
-
-  it('an explicitly requested job wins even when already presented', () => {
-    assert.equal(pickNextReviewJob([a], { pendingJobId: 'a', presented: new Set(['a']) }), a);
-  });
-
-  it('ignores pending ids that are not completed results', () => {
-    const queued = job({ id: 'q', status: 'queued', result: undefined });
-    assert.equal(pickNextReviewJob([queued, a], { pendingJobId: 'q' }), a);
   });
 
   it('skips reviewed jobs and jobs without results', () => {

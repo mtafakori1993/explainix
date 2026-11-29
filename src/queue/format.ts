@@ -119,21 +119,15 @@ export function statusLabel(status: JobStatus, language: CommentLanguage): strin
  * Loop-prevention contract (regression guard for the frozen-panel bug): a job
  * whose review the user already saw and dismissed (Cancel / close) is never
  * auto-reopened — `presented` records every job whose review session actually
- * started. An explicit pending request ("Open" clicked while another process
- * was running) always wins over the newest result.
+ * started. Explicit "Open" clicks bypass this picker entirely, so any result
+ * can always be reopened on demand — including while other processes run.
  * Pure and VS Code–independent so the controller behavior stays testable.
  */
 export function pickNextReviewJob(
   jobs: QueueJob[],
-  options: { pendingJobId?: string; presented?: ReadonlySet<string> },
+  options: { presented?: ReadonlySet<string> } = {},
 ): QueueJob | undefined {
   const presented = options.presented ?? new Set<string>();
-  const pending = options.pendingJobId
-    ? jobs.find((j) => j.id === options.pendingJobId && j.status === 'completed' && j.result)
-    : undefined;
-  if (pending) {
-    return pending;
-  }
   return [...jobs]
     .reverse()
     .find((j) => j.status === 'completed' && !j.reviewed && j.result && !presented.has(j.id));

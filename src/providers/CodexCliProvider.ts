@@ -108,8 +108,19 @@ export class CodexCliProvider implements AIProvider {
     // Login state is validated by the CLI itself on first use.
     return new Promise((resolve) => {
       const probe = spawn(this.settings.codexCli.path, ['--version'], { stdio: 'ignore', windowsHide: true });
-      probe.on('error', () => resolve(false));
-      probe.on('close', (code) => resolve(code === 0));
+      let settled = false;
+      const finish = (value: boolean): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const timer = setTimeout(() => {
+        probe.kill('SIGTERM');
+        finish(false);
+      }, Math.min(10_000, Math.max(1_000, this.settings.codexCli.requestTimeoutMs)));
+      probe.on('error', () => finish(false));
+      probe.on('close', (code) => finish(code === 0));
     });
   }
 

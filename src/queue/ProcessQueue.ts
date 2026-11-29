@@ -22,8 +22,6 @@ import type {
   QueueSnapshot,
 } from './types';
 
-const DEFAULT_MAX_HISTORY = 50;
-
 const TERMINAL_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
 
 /** Stable signature used for duplicate detection of active jobs. */
@@ -43,14 +41,12 @@ export class ProcessQueue {
   private readonly listeners = new Set<(event: QueueEvent) => void>();
   private readonly now: () => number;
   private readonly idFactory: () => string;
-  private readonly maxHistory: number;
   /** Rolling durations (ms) of recent jobs — feeds queued-job ETA. */
   private recentDurations: number[] = [];
 
   constructor(options: ProcessQueueOptions = {}) {
     this.now = options.now ?? (() => Date.now());
     this.idFactory = options.idFactory ?? (() => `job-${Math.random().toString(36).slice(2)}-${this.now()}`);
-    this.maxHistory = options.maxHistory ?? DEFAULT_MAX_HISTORY;
   }
 
   subscribe(listener: (event: QueueEvent) => void): { dispose(): void } {
@@ -101,15 +97,10 @@ export class ProcessQueue {
    * detected as a duplicate of an active (queued/processing) request.
    */
   enqueue(spec: JobSpec, title: string, description: string, submittedAt = this.now()): { job: QueueJob; duplicate: boolean } {
-    const signature = jobSignature(spec);
-    const existing = this.jobs.find(
-      (j) => (j.status === 'queued' || j.status === 'processing') && jobSignature(j.spec) === signature,
-    );
-    if (existing) {
-      return { job: existing, duplicate: true };
-    }
+    // Each submission owns an independent workspace, even when its input is
+    // identical to another process. This also makes retry/regenerate safe.
     const job: QueueJob = {
-      id: this.idFactory(),
+      id: this.nextId(),
       kind: spec.kind,
       title,
       description,
@@ -119,7 +110,6 @@ export class ProcessQueue {
       reviewed: false,
     };
     this.jobs.push(job);
-    this.trimHistory();
     this.pump();
     this.emit({ type: 'changed', snapshot: this.snapshot() });
     return { job, duplicate: false };
@@ -173,7 +163,6 @@ export class ProcessQueue {
     job.progress = undefined;
     job.etaMs = undefined;
     this.recordDuration(job);
-    this.trimHistory();
     this.pump();
     this.emit({ type: 'changed', snapshot: this.snapshot() });
     return true;
@@ -254,13 +243,9 @@ export class ProcessQueue {
 
   /** Removes all terminal jobs (completed, failed, cancelled). */
   clearCompleted(): number {
-    const before = this.jobs.length;
-    this.jobs = this.jobs.filter((j) => !isTerminal(j.status));
-    const removed = before - this.jobs.length;
-    if (removed > 0) {
-      this.emit({ type: 'changed', snapshot: this.snapshot() });
-    }
-    return removed;
+    // Kept as a compatibility no-op. History is permanent until explicit
+    // per-process deletion; bulk clearing would violate that contract.
+    return 0;
   }
 
   /** Live progress update from the executor (progress/ETA where known). */
@@ -278,6 +263,29 @@ export class ProcessQueue {
     this.emit({ type: 'changed', snapshot: this.snapshot() });
   }
 
+  setQueuedEta(id: string, etaMs: number): void {
+    const job = this.jobs.find((candidate) => candidate.id === id && candidate.status === 'queued');
+    if (!job) return;
+    const next = Math.max(0, Math.round(etaMs));
+    if (job.etaMs === next) return;
+    job.etaMs = next;
+    this.emit({ type: 'changed', snapshot: this.snapshot() });
+  }
+
+  setQueuedEtas(etas: ReadonlyMap<string, number>): void {
+    let changed = false;
+    for (const [id, etaMs] of etas) {
+      const job = this.jobs.find((candidate) => candidate.id === id && candidate.status === 'queued');
+      if (!job) continue;
+      const next = Math.max(0, Math.round(etaMs));
+      if (job.etaMs !== next) {
+        job.etaMs = next;
+        changed = true;
+      }
+    }
+    if (changed) this.emit({ type: 'changed', snapshot: this.snapshot() });
+  }
+
   /** Marks a processing job completed with its result. */
   complete(id: string, result: QueueJob['result']): QueueJob | undefined {
     const job = this.jobs.find((j) => j.id === id && j.status === 'processing');
@@ -290,7 +298,6 @@ export class ProcessQueue {
     job.etaMs = undefined;
     job.finishedAt = this.now();
     this.recordDuration(job);
-    this.trimHistory();
     this.pump();
     this.emit({ type: 'completed', job });
     return job;
@@ -308,7 +315,6 @@ export class ProcessQueue {
     job.etaMs = undefined;
     job.finishedAt = this.now();
     this.recordDuration(job);
-    this.trimHistory();
     this.pump();
     this.emit({ type: 'failed', job });
     return job;
@@ -323,6 +329,55 @@ export class ProcessQueue {
     }
   }
 
+  rename(id: string, title: string): boolean {
+    const job = this.jobs.find((candidate) => candidate.id === id);
+    if (!job || title.trim().length === 0) return false;
+    job.title = title.trim();
+    this.emit({ type: 'changed', snapshot: this.snapshot() });
+    return true;
+  }
+
+  togglePinned(id: string): boolean {
+    const job = this.jobs.find((candidate) => candidate.id === id);
+    if (!job) return false;
+    job.pinned = !job.pinned;
+    this.emit({ type: 'changed', snapshot: this.snapshot() });
+    return job.pinned;
+  }
+
+  toggleFavorite(id: string): boolean {
+    const job = this.jobs.find((candidate) => candidate.id === id);
+    if (!job) return false;
+    job.favorite = !job.favorite;
+    this.emit({ type: 'changed', snapshot: this.snapshot() });
+    return job.favorite;
+  }
+
+  duplicate(id: string): QueueJob | undefined {
+    const source = this.jobs.find((candidate) => candidate.id === id);
+    if (!source) return undefined;
+    const copy: QueueJob = {
+      ...source,
+      id: this.nextId(),
+      status: 'queued',
+      submittedAt: this.now(),
+      startedAt: undefined,
+      finishedAt: undefined,
+      progress: undefined,
+      etaMs: undefined,
+      error: undefined,
+      result: undefined,
+      reviewed: false,
+      pinned: false,
+      favorite: false,
+      spec: { ...source.spec },
+    };
+    this.jobs.push(copy);
+    this.pump();
+    this.emit({ type: 'changed', snapshot: this.snapshot() });
+    return copy;
+  }
+
   private recordDuration(job: QueueJob): void {
     if (job.startedAt !== undefined) {
       this.recentDurations.push(Math.max(250, job.finishedAt! - job.startedAt));
@@ -332,32 +387,12 @@ export class ProcessQueue {
     }
   }
 
-  private trimHistory(): void {
-    const terminal = this.jobs.filter((j) => isTerminal(j.status));
-    let excess = terminal.length - this.maxHistory;
-    if (excess <= 0) {
-      return;
+  private nextId(): string {
+    let id = this.idFactory();
+    while (this.jobs.some((job) => job.id === id)) {
+      id = this.idFactory();
     }
-    // Drop the oldest terminal jobs first.
-    for (const job of terminal) {
-      if (excess <= 0) {
-        break;
-      }
-      if (job.reviewed || job.status !== 'completed') {
-        this.jobs.splice(this.jobs.indexOf(job), 1);
-        excess -= 1;
-      }
-    }
-    // Fall back to dropping oldest completed-unreviewed results if still over.
-    for (const job of terminal) {
-      if (excess <= 0) {
-        break;
-      }
-      if (this.jobs.includes(job)) {
-        this.jobs.splice(this.jobs.indexOf(job), 1);
-        excess -= 1;
-      }
-    }
+    return id;
   }
 
   /** JSON-ready copy of the queue for persistence. */
@@ -367,7 +402,12 @@ export class ProcessQueue {
 
   /** Seeds restored jobs without starting anything — the controller calls startNext() once wired. */
   restoreJobs(jobs: QueueJob[]): void {
-    this.jobs = jobs;
+    const seen = new Set<string>();
+    this.jobs = jobs.filter((job) => {
+      if (!job.id || seen.has(job.id)) return false;
+      seen.add(job.id);
+      return true;
+    });
   }
 
   /** Public hook to begin execution after restore/wiring is complete. */
@@ -477,5 +517,7 @@ function coerceJob(entry: unknown, now: number): QueueJob | undefined {
     spec,
     result: status === 'completed' ? result : undefined,
     reviewed: raw.reviewed === true,
+    pinned: raw.pinned === true,
+    favorite: raw.favorite === true,
   };
 }

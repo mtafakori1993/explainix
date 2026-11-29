@@ -57,6 +57,8 @@ export interface QueueJob {
   result?: JobResult;
   /** Completed result has been shown/inserted/archived in the panel. */
   reviewed: boolean;
+  pinned?: boolean;
+  favorite?: boolean;
   /** 1-based position within the queued block (computed in snapshots). */
   position?: number;
 }
@@ -104,7 +106,7 @@ export interface QueueSubmitter {
 }
 
 /** Actions the sidebar Process Manager can request. */
-export type QueueUiAction = 'cancel' | 'retry' | 'remove' | 'up' | 'down' | 'view';
+export type QueueUiAction = 'cancel' | 'retry' | 'remove' | 'up' | 'down' | 'view' | 'rename' | 'duplicate' | 'pin' | 'favorite';
 
 /** Bridge implemented by the sidebar webview for queue updates. */
 export interface QueueViewBridge {

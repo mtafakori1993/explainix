@@ -72,14 +72,14 @@ describe('ProcessQueue', () => {
     assert.equal(a.status, 'processing');
   });
 
-  it('detects duplicate active submissions by spec signature', () => {
+  it('creates independent processes for identical active submissions', () => {
     const d = testDurations();
     const q = new ProcessQueue(d);
     const first = q.enqueue(selSpec('file:///same.ts', 3), 'A', '');
     const dupe = q.enqueue(selSpec('file:///same.ts', 3), 'A again', '');
     assert.equal(first.duplicate, false);
-    assert.equal(dupe.duplicate, true);
-    assert.equal(dupe.job.id, first.job.id);
+    assert.equal(dupe.duplicate, false);
+    assert.notEqual(dupe.job.id, first.job.id);
     // A different selection in the same file is a distinct request.
     const other = q.enqueue(selSpec('file:///same.ts', 40), 'B', '');
     assert.equal(other.duplicate, false);
@@ -170,7 +170,7 @@ describe('ProcessQueue', () => {
     assert.equal(q.snapshot().jobs.filter((j) => j.status === 'cancelled').length, 3);
   });
 
-  it('clearCompleted removes every terminal job and keeps active ones', () => {
+  it('keeps terminal history until each process is explicitly removed', () => {
     const d = testDurations();
     const q = new ProcessQueue(d);
     const a = q.enqueue(selSpec(), 'A', '').job;
@@ -178,11 +178,13 @@ describe('ProcessQueue', () => {
     const c = q.enqueue(selSpec('file:///c.ts'), 'C', '').job;
     q.fail(a.id, 'boom');   // failed terminal; B auto-starts
     q.cancel(c.id);         // queued → cancelled
-    assert.equal(q.clearCompleted(), 2);
+    assert.equal(q.clearCompleted(), 0);
     const snap = q.snapshot();
-    assert.equal(snap.jobs.length, 1);
-    assert.equal(snap.jobs[0]!.id, b.id);
-    assert.equal(snap.jobs[0]!.status, 'processing');
+    assert.equal(snap.jobs.length, 3);
+    assert.equal(snap.jobs.find((j) => j.id === b.id)?.status, 'processing');
+    assert.equal(q.remove(a.id), true);
+    assert.equal(q.remove(c.id), true);
+    assert.equal(q.snapshot().jobs.length, 1);
   });
 
   it('setProgress clamps values and only updates processing jobs', () => {
@@ -224,7 +226,7 @@ describe('ProcessQueue', () => {
     }
   });
 
-  it('trims history to maxHistory terminal jobs', () => {
+  it('retains large process history without automatic trimming', () => {
     const d = testDurations();
     const q = new ProcessQueue({ ...d, maxHistory: 2 });
     const ids: string[] = [];
@@ -234,10 +236,22 @@ describe('ProcessQueue', () => {
       q.complete(job.id, { rawText: 'x', commentText: 'x', meta: {} });
     }
     const terminal = q.snapshot().jobs;
-    assert.equal(terminal.length, 2);
-    // Oldest completed jobs were dropped, newest kept.
-    assert.ok(!terminal.some((j) => j.id === ids[0]));
+    assert.equal(terminal.length, 4);
+    assert.ok(terminal.some((j) => j.id === ids[0]));
     assert.ok(terminal.some((j) => j.id === ids[3]));
+  });
+
+  it('persists and restores organization metadata', () => {
+    const d = testDurations();
+    const q = new ProcessQueue(d);
+    const job = q.enqueue(selSpec(), 'Original', 'preview').job;
+    q.rename(job.id, 'Renamed');
+    q.togglePinned(job.id);
+    q.toggleFavorite(job.id);
+    const restored = restoreQueue(JSON.parse(JSON.stringify(q.serialize()))).queue.snapshot().jobs[0]!;
+    assert.equal(restored.title, 'Renamed');
+    assert.equal(restored.pinned, true);
+    assert.equal(restored.favorite, true);
   });
 
   it('signatures distinguish kinds and documents', () => {

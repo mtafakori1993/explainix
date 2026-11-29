@@ -68,7 +68,7 @@ export class QueueController {
   private readonly executor: ReturnType<typeof createJobExecutor>;
   private readonly running = new Map<string, vscode.CancellationTokenSource>();
   private readonly chunkStats = new Map<string, { chars: number; startedAt: number; lastPush: number }>();
-  private streaming: StreamingState | undefined;
+  private readonly streaming = new Map<string, StreamingState>();
   private reviewSessionActive = false;
   private pendingReviewId: string | undefined;
   private viewBridge: QueueViewBridge | undefined;
@@ -117,15 +117,11 @@ export class QueueController {
   async submit(request: QueueSubmitRequest): Promise<QueueSubmitResult> {
     const language = readSettings().language;
     const { job, duplicate } = this.queue.enqueue(request.spec, request.title, request.description);
-    if (duplicate) {
-      vscode.window.showInformationMessage(t('duplicateQueued', language));
-    } else {
-      const viewQueue = t('viewQueue', language);
-      const picked = await vscode.window.showInformationMessage(t('queuedAdded', language), viewQueue);
-      if (picked === viewQueue) {
-        this.showProcesses();
-      }
-    }
+    void duplicate;
+    const viewQueue = t('viewQueue', language);
+    void vscode.window.showInformationMessage(t('queuedAdded', language), viewQueue).then((picked) => {
+      if (picked === viewQueue) this.showProcesses();
+    });
     return { job, duplicate };
   }
 
@@ -177,7 +173,8 @@ export class QueueController {
         vscode.window.showInformationMessage(t('cancelled', language));
       } else {
         const message = describeError(err, language);
-        if (this.streaming?.jobId === job.id && !this.streaming.buffered) {
+        const stream = this.streaming.get(job.id);
+        if (stream && !stream.buffered) {
           this.deps.preview.setError(message, language);
         }
         this.queue.fail(job.id, message);
@@ -186,9 +183,7 @@ export class QueueController {
       cts.dispose();
       this.running.delete(job.id);
       this.chunkStats.delete(job.id);
-      if (this.streaming?.jobId === job.id) {
-        this.streaming = undefined;
-      }
+      this.streaming.delete(job.id);
     }
   }
 
@@ -229,13 +224,13 @@ export class QueueController {
         if (!sessionOwnsPanel) {
           this.deps.preview.beginStream(language, depth, meta);
         }
-        this.streaming = {
+        this.streaming.set(jobId, {
           jobId,
           language,
           depth,
           meta: meta as unknown as Record<string, unknown>,
           buffered: sessionOwnsPanel ? [] : undefined,
-        };
+        });
       },
       onChunk: (jobId, text) => {
         const stats = this.chunkStats.get(jobId);
@@ -243,8 +238,8 @@ export class QueueController {
           stats.chars += text.length;
           this.pushProgress(jobId, stats);
         }
-        const streaming = this.streaming;
-        if (streaming?.jobId !== jobId) {
+        const streaming = this.streaming.get(jobId);
+        if (!streaming) {
           return;
         }
         if (streaming.buffered) {
@@ -255,9 +250,7 @@ export class QueueController {
       },
       onStreamingEnd: (jobId) => {
         // Buffered chunks are no longer needed: the job result holds the text.
-        if (this.streaming?.jobId === jobId) {
-          this.streaming = undefined;
-        }
+        this.streaming.delete(jobId);
       },
     };
   }
@@ -347,7 +340,7 @@ export class QueueController {
 
   /** While a review owned the panel, a job streamed into a buffer — flush it. */
   private flushPendingStream(): void {
-    const streaming = this.streaming;
+    const streaming = [...this.streaming.values()].find((state) => state.buffered);
     if (!streaming?.buffered || this.running.size === 0) {
       return;
     }
@@ -375,7 +368,7 @@ export class QueueController {
         this.retry(id);
         break;
       case 'remove':
-        this.queue.remove(id);
+        void this.remove(id);
         break;
       case 'up':
         this.queue.move(id, -1);
@@ -386,6 +379,18 @@ export class QueueController {
       case 'view':
         void this.openReview(id);
         break;
+      case 'rename':
+        void this.rename(id);
+        break;
+      case 'duplicate':
+        this.queue.duplicate(id);
+        break;
+      case 'pin':
+        this.queue.togglePinned(id);
+        break;
+      case 'favorite':
+        this.queue.toggleFavorite(id);
+        break;
     }
   }
 
@@ -395,6 +400,25 @@ export class QueueController {
     if (job) {
       vscode.window.showInformationMessage(t('queueRetryQueued', language));
     }
+  }
+
+  private async rename(id: string): Promise<void> {
+    const job = this.queue.snapshot().jobs.find((candidate) => candidate.id === id);
+    if (!job) return;
+    const title = await vscode.window.showInputBox({ prompt: 'Rename process', value: job.title, valueSelection: [0, job.title.length] });
+    if (title) this.queue.rename(id, title);
+  }
+
+  private async remove(id: string): Promise<void> {
+    const job = this.queue.snapshot().jobs.find((candidate) => candidate.id === id);
+    if (!job || !['completed', 'failed', 'cancelled'].includes(job.status)) return;
+    const language = readSettings().language;
+    const answer = await vscode.window.showWarningMessage(
+      language === 'fa' ? `حذف دائمی «${job.title}»؟` : `Delete “${job.title}” permanently?`,
+      { modal: true },
+      language === 'fa' ? 'حذف' : 'Delete',
+    );
+    if (answer) this.queue.remove(id);
   }
 
   cancelAll(): void {
@@ -453,16 +477,16 @@ export class QueueController {
       return;
     }
     let position = 0;
+    const etas = new Map<string, number>();
     for (const job of this.queue.snapshot().jobs) {
       if (job.status !== 'queued') {
         continue;
       }
       position += 1;
       const eta = position * avg;
-      if (job.etaMs !== eta) {
-        this.queue.setProgress(job.id, undefined, eta);
-      }
+      if (job.etaMs !== eta) etas.set(job.id, eta);
     }
+    this.queue.setQueuedEtas(etas);
   }
 
   // -------------------------------------------------------------------------
@@ -484,7 +508,9 @@ export class QueueController {
       clearTimeout(this.saveTimer);
       this.saveTimer = undefined;
     }
-    void this.context.globalState.update(QUEUE_STATE_KEY, this.queue.serialize());
+    void this.context.globalState.update(QUEUE_STATE_KEY, this.queue.serialize()).then(undefined, (error: unknown) => {
+      logger.error(`failed to persist process history: ${String(error)}`);
+    });
   }
 
   private pushQueueToView(): void {

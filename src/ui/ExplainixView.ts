@@ -30,7 +30,6 @@ type ViewMessage =
   | { type: 'showOutput' }
   | { type: 'queueAction'; action: QueueUiAction; id: string }
   | { type: 'queueCancelAll' }
-  | { type: 'queueClearCompleted' };
 
 interface ViewState {
   language: string;
@@ -46,7 +45,6 @@ export interface QueueBridge {
   snapshotForView(): { snapshot: QueueSnapshot; language: CommentLanguage };
   handleUiAction(action: QueueUiAction, id?: string): void;
   cancelAll(): void;
-  clearCompleted(): void;
   showProcesses(): void;
 }
 
@@ -232,9 +230,6 @@ export class ExplainixView {
       case 'queueCancelAll':
         this.queue?.cancelAll();
         break;
-      case 'queueClearCompleted':
-        this.queue?.clearCompleted();
-        break;
       default:
         break;
     }
@@ -277,6 +272,7 @@ export class ExplainixView {
   .badge { min-width: 18px; padding: 1px 5px; border-radius: 9px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); font-size: 11px; text-align: center; }
   .badge.zero { display: none; }
   .job { border: 1px solid var(--vscode-panel-border); padding: 6px 8px; margin-top: 6px; border-radius: 3px; }
+  .job.selected { outline: 1px solid var(--vscode-focusBorder); background: var(--vscode-list-activeSelectionBackground); }
   .jobhead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .jobtitle { font-weight: 600; font-size: 12px; }
   .chip { font-size: 10px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--vscode-panel-border); }
@@ -292,6 +288,14 @@ export class ExplainixView {
   .joberr { font-size: 11px; color: var(--vscode-testing-iconFailed, #f85149); margin-top: 4px; word-break: break-word; }
   .jobactions { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
   .jobactions button { margin-top: 0; padding: 2px 7px; font-size: 11px; }
+  .qtoolbar { display: grid; grid-template-columns: 1fr auto; gap: 5px; margin: 6px 0; }
+  .qtoolbar input, .qtoolbar select { margin: 0; min-width: 0; }
+  .qstats { display: flex; gap: 6px; flex-wrap: wrap; color: var(--vscode-descriptionForeground); font-size: 11px; }
+  .section-label { color: var(--vscode-descriptionForeground); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; margin-top: 10px; }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: currentColor; }
+  .processing .status-dot { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (max-width: 280px) { .qtoolbar { grid-template-columns: 1fr; } .jobactions button { flex: 1; } }
   #queueList:empty::after { content: attr(data-empty); color: var(--vscode-descriptionForeground); font-size: 11px; display: block; padding: 4px 0; }
 </style>
 </head>
@@ -324,10 +328,11 @@ export class ExplainixView {
   </div>
   <div class="card" id="queueCard">
     <h3 class="qhead"><span>⚙️</span> <span id="queueTitle">Process Manager / مدیریت پردازش‌ها</span> <span id="qBadge" class="badge zero">0</span></h3>
+    <div class="qtoolbar"><input id="queueSearch" type="search" placeholder="Search processes" aria-label="Search processes"><select id="queueFilter" aria-label="Filter processes"><option value="all">All</option><option value="active">Active</option><option value="queued">Queued</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="cancelled">Cancelled</option><option value="favorite">Favorites</option></select></div>
+    <div id="queueStats" class="qstats"></div>
     <div id="queueList" data-empty=""></div>
     <div class="row">
       <button id="btnCancelAll" class="secondary">✕ Cancel All</button>
-      <button id="btnClearDone" class="secondary">🧹 Clear Completed</button>
     </div>
   </div>
   <div class="card">
@@ -365,7 +370,11 @@ export class ExplainixView {
   sel('btnRefresh').onclick = () => vscode.postMessage({ type: 'refreshModels' });
   sel('btnTest').onclick = () => vscode.postMessage({ type: 'testConnection' });
   sel('btnCancelAll').onclick = () => vscode.postMessage({ type: 'queueCancelAll' });
-  sel('btnClearDone').onclick = () => vscode.postMessage({ type: 'queueClearCompleted' });
+   let lastSnapshot = null;
+   let selectedId = null;
+   sel('queueSearch').oninput = () => renderQueue(lastSnapshot, lastSnapshotLanguage);
+   sel('queueFilter').onchange = () => renderQueue(lastSnapshot, lastSnapshotLanguage);
+   let lastSnapshotLanguage = 'en';
 
   sel('lang').onchange = (e) => vscode.postMessage({ type: 'setLanguage', value: e.target.value });
   sel('depth').onchange = (e) => vscode.postMessage({ type: 'setDepth', value: e.target.value });
@@ -451,23 +460,37 @@ export class ExplainixView {
   };
   const esc = (text) => { const el = document.createElement('span'); el.textContent = text == null ? '' : String(text); return el; };
 
-  function renderQueue(snapshot, lang) {
+   function renderQueue(snapshot, lang) {
+     if (!snapshot) return;
+     lastSnapshot = snapshot; lastSnapshotLanguage = lang;
     const fa = lang === 'fa';
     const labels = L(fa);
     document.body.dir = fa ? 'rtl' : 'ltr';
     sel('queueTitle').textContent = labels.title;
     sel('btnCancelAll').textContent = '✕ ' + labels.cancelAll;
-    sel('btnClearDone').textContent = '🧹 ' + labels.clearCompleted;
-    const list = sel('queueList');
+     const list = sel('queueList');
     list.dataset.empty = labels.empty;
     list.innerHTML = '';
     const total = (snapshot.active || 0) + (snapshot.pending || 0);
     const badge = sel('qBadge');
     badge.textContent = String(total);
     badge.classList.toggle('zero', total === 0);
-    for (const job of snapshot.jobs || []) {
+     const query = (sel('queueSearch').value || '').trim().toLowerCase();
+     const filter = sel('queueFilter').value;
+     const jobs = (snapshot.jobs || []).filter((job) => {
+       const matchesText = !query || (job.title + ' ' + job.description).toLowerCase().includes(query);
+       const matchesFilter = filter === 'all' || (filter === 'active' && job.status === 'processing') || filter === job.status || (filter === 'favorite' && job.favorite);
+       return matchesText && matchesFilter;
+     });
+     sel('queueStats').textContent = String(snapshot.active || 0) + ' active · ' + String(snapshot.pending || 0) + ' queued · ' + String((snapshot.jobs || []).filter((j) => j.status === 'completed').length) + ' completed';
+     for (const job of jobs) {
       const box = document.createElement('div');
-      box.className = 'job';
+       box.className = 'job ' + job.status + (job.id === selectedId ? ' selected' : '');
+       box.tabIndex = 0;
+       box.setAttribute('role', 'button');
+       box.setAttribute('aria-label', job.title);
+       box.onclick = () => { selectedId = job.id; renderQueue(snapshot, lang); };
+       box.onkeydown = (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectedId = job.id; renderQueue(snapshot, lang); } };
       const head = document.createElement('div');
       head.className = 'jobhead';
       const chip = document.createElement('span');
@@ -476,7 +499,8 @@ export class ExplainixView {
       const title = document.createElement('span');
       title.className = 'jobtitle';
       title.textContent = job.title;
-      head.appendChild(chip);
+       const dot = document.createElement('span'); dot.className = 'status-dot'; dot.setAttribute('aria-hidden', 'true'); head.appendChild(dot);
+       head.appendChild(chip);
       head.appendChild(title);
       box.appendChild(head);
       if (job.description) {
@@ -515,7 +539,7 @@ export class ExplainixView {
         b.className = 'secondary';
         b.textContent = label;
         b.title = label;
-        b.onclick = () => vscode.postMessage({ type: 'queueAction', action: kind, id: jobId });
+         b.setAttribute('aria-label', label); b.onclick = (event) => { event.stopPropagation(); vscode.postMessage({ type: 'queueAction', action: kind, id: jobId }); };
         return b;
       };
       if (job.status === 'queued') {
@@ -525,12 +549,16 @@ export class ExplainixView {
       } else if (job.status === 'processing') {
         actions.appendChild(act('✕ ' + labels.cancel, 'cancel', job.id));
       } else if (job.status === 'completed') {
-        if (!job.reviewed) { actions.appendChild(act('👁 ' + labels.view, 'view', job.id)); }
-        actions.appendChild(act('🗑 ' + labels.remove, 'remove', job.id));
+         actions.appendChild(act('Open', 'view', job.id));
+         actions.appendChild(act('🗑 ' + labels.remove, 'remove', job.id));
       } else if (job.status === 'failed' || job.status === 'cancelled') {
         actions.appendChild(act('⟳ ' + labels.retry, 'retry', job.id));
         actions.appendChild(act('🗑 ' + labels.remove, 'remove', job.id));
       }
+       actions.appendChild(act(job.pinned ? 'Unpin' : 'Pin', 'pin', job.id));
+       actions.appendChild(act(job.favorite ? 'Unfavorite' : 'Favorite', 'favorite', job.id));
+       actions.appendChild(act('Rename', 'rename', job.id));
+       actions.appendChild(act('Duplicate', 'duplicate', job.id));
       if (actions.childElementCount > 0) { box.appendChild(actions); }
       list.appendChild(box);
     }

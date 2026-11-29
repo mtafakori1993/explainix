@@ -48,6 +48,8 @@ export class PreviewPanel {
   private pendingResolve: ((action: PreviewAction) => void) | undefined;
   private currentEditedText = '';
   private hasResult = false;
+  /** Whether the current panel page has its script/shell rendered (fresh HTML). */
+  private rendered = false;
   private meta: PreviewMeta = {};
   private structured: StructuredExplanation = emptyExplanation();
   private currentLanguage: CommentLanguage = 'fa';
@@ -88,10 +90,12 @@ export class PreviewPanel {
     panel.iconPath = { light: tabIcon, dark: tabIcon };
     panel.onDidDispose(() => {
       this.panel = undefined;
+      this.rendered = false;
       this.resolvePending({ type: 'cancel' });
     });
     panel.webview.onDidReceiveMessage((msg: unknown) => this.handleMessage(msg));
     this.panel = panel;
+    this.rendered = false;
     return panel;
   }
 
@@ -189,6 +193,7 @@ export class PreviewPanel {
       },
       nonce,
     );
+    this.rendered = true;
   }
 
   private metaEntity(): EntityMeta {
@@ -255,7 +260,14 @@ export class PreviewPanel {
     }
 
     const usageText = usage?.totalTokens !== undefined ? `${usage.totalTokens}` : '';
-    void this.panel?.webview.postMessage({
+    // Recreate the panel when it was closed: "Open" in the Process Manager must
+    // always work, even after the user dismissed a previous result panel.
+    const panel = this.ensurePanel();
+    if (!this.rendered) {
+      this.render();
+    }
+    panel.reveal(vscode.ViewColumn.Beside, true);
+    void panel.webview.postMessage({
       type: 'done',
       raw: rawText,
       structured: this.structured,

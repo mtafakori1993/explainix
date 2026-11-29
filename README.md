@@ -32,7 +32,7 @@ Explainix goes beyond summarization: it explains code from the fundamentals, tea
 ### From the packaged VSIX
 
 ```bash
-code --install-extension explainix-1.0.0.vsix
+code --install-extension explainix-1.1.0.vsix
 ```
 
 Then reload VS Code. You will see the Explainix icon in the Activity Bar.
@@ -43,8 +43,8 @@ Then reload VS Code. You will see the Explainix icon in the Activity Bar.
 git clone <this-repo> explainix
 cd explainix
 npm install
-npm run package        # produces explainix-1.0.0.vsix
-code --install-extension explainix-1.0.0.vsix
+npm run package        # produces explainix-1.1.0.vsix
+code --install-extension explainix-1.1.0.vsix
 ```
 
 ---
@@ -314,13 +314,13 @@ Integration tests run the real VS Code workflow: command registration, keybindin
 ### Build & package
 
 ```bash
-npm run package      # production bundle + vsce package → explainix-1.0.0.vsix
+npm run package      # production bundle + vsce package → explainix-1.1.0.vsix
 ```
 
 Install the artifact:
 
 ```bash
-code --install-extension explainix-1.0.0.vsix
+code --install-extension explainix-1.1.0.vsix
 ```
 
 ---

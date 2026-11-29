@@ -20,7 +20,7 @@ describe('code explanation panel (live webview)', function () {
   };
 
   it('opens, streams, finishes structured and resolves accept with serialized text', async () => {
-    const ext = vscode.extensions.getExtension('explainix.explainix');
+    const ext = vscode.extensions.getExtension('mtafakori1993.explainix');
     assert.ok(ext, 'extension host must expose the Explainix extension');
     // Construct the panel directly (registered command wiring is not needed).
     const { PreviewPanel: PanelCtor } = (await import('../../src/ui/PreviewPanel')) as {
@@ -67,7 +67,7 @@ describe('code explanation panel (live webview)', function () {
   });
 
   it('error path does not throw and keeps the panel disposable', async () => {
-    const ext = vscode.extensions.getExtension('explainix.explainix');
+    const ext = vscode.extensions.getExtension('mtafakori1993.explainix');
     assert.ok(ext);
     const panel = new PreviewPanel(ext.extensionUri, callbacks);
     try {

@@ -17,7 +17,7 @@ describe('secret storage', function () {
   const KEY = 'explainix.test.apiKey';
 
   it('round-trips through VS Code SecretStorage and never touches settings', async () => {
-    const ext = vscode.extensions.getExtension('explainix.explainix');
+    const ext = vscode.extensions.getExtension('mtafakori1993.explainix');
     assert.ok(ext, 'extension present');
     const api = (await ext!.activate()) as { secrets: { set(k: string, v: string): Promise<void>; get(k: string): Promise<string | undefined>; delete(k: string): Promise<void> } };
 

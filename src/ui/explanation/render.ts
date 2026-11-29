@@ -96,7 +96,7 @@ function codeBlock(
   const html = highlightToHtml(code, languageId);
   const lines = code.split('\n').length;
   return (
-    `<figure class="code"><figcaption class="code-bar">` +
+    `<figure class="code" dir="ltr"><figcaption class="code-bar">` +
     `<span class="code-lang">${icon('code', 12)}<span>${esc(languageLabel)} · ${lines} L</span></span>` +
     `<button type="button" class="ibtn" data-action="copy" data-copy="${esc(code)}" ` +
     `title="${esc(copyTitle)}" aria-label="${esc(copyAria)}">${icon('copy', 13)}</button>` +
@@ -340,7 +340,7 @@ function previewView(state: ViewState, labels: PanelLabels): string {
   return (
     `<div class="pv">` +
     `<div class="pv-note">${icon('info', 13)}<span>${esc(labels.previewNote)}</span></div>` +
-    `<figure class="code diff"><figcaption class="code-bar">` +
+    `<figure class="code diff" dir="ltr"><figcaption class="code-bar">` +
     `<span class="code-lang">${icon('code', 12)}<span>${esc(labels.tabPreview)} · ${lines.length} L</span></span>` +
     `<button type="button" class="ibtn" data-action="copy" data-copy="${esc(state.previewBlock)}" ` +
     `title="${esc(labels.copySnippet)}" aria-label="${esc(labels.copySnippet)}">${icon('copy', 13)}</button>` +

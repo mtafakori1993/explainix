@@ -152,7 +152,7 @@ export class ExplainixView {
         await vscode.commands.executeCommand('explainix.testConnection');
         break;
       case 'openSettings':
-        await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:explainix.explainix');
+        await vscode.commands.executeCommand('workbench.action.openSettings', '@ext:mtafakori1993.explainix');
         break;
       case 'setApiKey':
         await vscode.commands.executeCommand('explainix.setApiKey');

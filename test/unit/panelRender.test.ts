@@ -66,7 +66,7 @@ describe('panel shell html', () => {
 describe('content rendering', () => {
   const ex = parseStructuredExplanation(
     [
-      'OVERVIEW: Fetches a user.',
+      'OVERVIEW: Fetches a user via user_repository.',
       'CONCEPTS: repository pattern',
       'STEP 1: Check context',
       'Ensures cancellation.',
@@ -115,6 +115,27 @@ describe('content rendering', () => {
     });
     assert.ok(!html.includes('<script>alert(2)'), 'script tag not escaped');
     assert.ok(!html.includes('<img src=x'), 'img tag not escaped');
+  });
+
+  it('keeps code LTR-isolated in RTL locales and RTL prose outside code', () => {
+    const fa = contentHtml(baseState({ language: 'fa', explanation: ex, previewBlock: '// test', activeTab: 'preview' }), { ...PANEL_LABELS.fa });
+    assert.ok(fa.includes('<figure class="code diff" dir="ltr">'), 'preview tab renders the LTR diff figure');
+    const faHtml = panelHtml({ language: 'fa', depth: 'advanced', meta: {} }, ASSETS, NONCE);
+    assert.ok(faHtml.includes('unicode-bidi: isolate'), 'bidi isolation CSS present');
+    assert.ok(faHtml.includes('direction: ltr'), 'code direction CSS present');
+    assert.ok(faHtml.includes('dir="rtl"'), 'panel chrome stays RTL for fa');
+
+    const stepHtml = contentHtml(baseState({ language: 'fa', explanation: ex }), { ...PANEL_LABELS.fa });
+    assert.ok(stepHtml.includes('<figure class="code" dir="ltr">'), 'step snippet container forced LTR');
+    assert.ok(stepHtml.includes('<code class="term"'), 'inline terms rendered as code');
+    assert.ok(stepHtml.includes('dir="rtl"') === false, 'content markup itself carries no global rtl');
+
+    const previewFa = contentHtml(
+      baseState({ language: 'fa', activeTab: 'preview', previewBlock: '// کامنت', anchorLine: 'func x() {}' }),
+      { ...PANEL_LABELS.fa, previewNote: 'note', previewAnchor: 'anchor', copySnippet: 'copy', emptyMessage: 'empty' },
+    );
+    assert.ok(previewFa.includes('<figure class="code diff" dir="ltr">'), 'comment preview diff forced LTR');
+    assert.ok(previewFa.includes('class="pv-anchor-line" dir="ltr"'), 'anchor line LTR');
   });
 
   it('shows initial / skeleton / error / empty / preview states', () => {

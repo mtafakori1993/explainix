@@ -64,6 +64,27 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);font-
 [hidden]{display:none !important}
 .icon{flex:0 0 auto}
 
+/* ---------- Bidirectional isolation ----------
+   Code content is always LTR regardless of the panel language (fa/ar/he):
+   the surrounding UI keeps the document direction, code does not. */
+pre,
+code,
+.code-pre,
+.diff-line,
+.diff-text,
+.diff-gutter,
+.pv-anchor-line,
+.term{
+    direction: ltr;
+    text-align: left;
+    unicode-bidi: isolate;
+}
+pre,
+.code-pre{
+    white-space: pre;
+    overflow-x: auto;
+}
+
 /* ---------- Frame ---------- */
 .panel{display:flex;flex-direction:column;height:100vh;container-type:inline-size;container-name:panel}
 .hdr{display:flex;align-items:center;gap:9px;padding:9px 12px 7px;flex:0 0 auto}

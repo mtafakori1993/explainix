@@ -19,7 +19,7 @@ const ALL_COMMANDS = [
 
 describe('extension manifest and command registration', () => {
   it('registers all Explainix commands', async () => {
-    const ext = vscode.extensions.getExtension('explainix.explainix');
+    const ext = vscode.extensions.getExtension('mtafakori1993.explainix');
     assert.ok(ext, 'extension is present');
     await ext!.activate();
     const commands = await vscode.commands.getCommands(true);
@@ -29,7 +29,7 @@ describe('extension manifest and command registration', () => {
   });
 
   it('binds Ctrl+Enter / Cmd+Enter to Explain Selected Code', () => {
-    const ext = vscode.extensions.getExtension('explainix.explainix')!;
+    const ext = vscode.extensions.getExtension('mtafakori1993.explainix')!;
     const keybindings = ext.packageJSON.contributes.keybindings as { key: string; command: string; mac?: string }[];
     const binding = keybindings.find((k) => k.command === 'explainix.explainSelection');
     assert.ok(binding, 'keybinding for explainSelection exists');
@@ -38,7 +38,7 @@ describe('extension manifest and command registration', () => {
   });
 
   it('defaults comment language to Persian and depth to comprehensive', () => {
-    const ext = vscode.extensions.getExtension('explainix.explainix')!;
+    const ext = vscode.extensions.getExtension('mtafakori1993.explainix')!;
     const props = ext.packageJSON.contributes.configuration.properties;
     assert.equal(props['explainix.commentLanguage'].default, 'fa');
     assert.equal(props['explainix.explanationDepth'].default, 'comprehensive');
@@ -47,7 +47,7 @@ describe('extension manifest and command registration', () => {
   });
 
   it('configures the Z.AI Coding Plan endpoint, not the general API', () => {
-    const ext = vscode.extensions.getExtension('explainix.explainix')!;
+    const ext = vscode.extensions.getExtension('mtafakori1993.explainix')!;
     const props = ext.packageJSON.contributes.configuration.properties;
     assert.equal(props['explainix.zai.baseUrl'].default, 'https://api.z.ai/api/coding/paas/v4');
     assert.equal(props['explainix.zai.model'].default, 'glm-4.6');
@@ -57,13 +57,13 @@ describe('extension manifest and command registration', () => {
     const cfg = vscode.workspace.getConfiguration('explainix');
     assert.ok(['fa', 'en'].includes(cfg.get<string>('commentLanguage', 'fa')));
     // Language enum has exactly fa/en so the picker can switch at runtime.
-    const ext = vscode.extensions.getExtension('explainix.explainix')!;
+    const ext = vscode.extensions.getExtension('mtafakori1993.explainix')!;
     const props = ext.packageJSON.contributes.configuration.properties;
     assert.equal(props['explainix.commentLanguage'].type, 'string');
   });
 
   it('registers the model and connection commands', async () => {
-    await vscode.extensions.getExtension('explainix.explainix')!.activate();
+    await vscode.extensions.getExtension('mtafakori1993.explainix')!.activate();
     const commands = await vscode.commands.getCommands(true);
     for (const command of ['explainix.selectModel', 'explainix.testConnection', 'explainix.codexLogin']) {
       assert.ok(commands.includes(command), `missing command: ${command}`);

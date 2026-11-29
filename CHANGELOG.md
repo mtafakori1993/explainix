@@ -3,6 +3,13 @@
 All notable changes to Explainix are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.3] — Reopen result after closing the panel
+
+### Fixed
+
+- **“Open” did nothing after the result panel was closed** — `finish()` only posted into an existing panel (`this.panel?.`), so once the user closed the Code Explanation tab, clicking Open in the Process Manager (or auto-review) silently posted into the void and `waitAction()` resolved as cancelled. The panel is now recreated and revealed on demand (`ensurePanel` + fresh render when needed), so any completed result can be reopened at any time — even after closing the tab, a window reload of the panel, or several processes later.
+
+
 ## [1.2.2] — Process review hotfix (panel freeze / dead buttons)
 
 ### Fixed

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="512"
+     height="512"
+     viewBox="0 0 512 512">
+
+  <defs>
+    <linearGradient id="tile" x1="64" y1="64" x2="448" y2="448"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFDF6E"/>
+      <stop offset="1" stop-color="#F5C445"/>
+    </linearGradient>
+    <linearGradient id="bulb" x1="320" y1="130" x2="392" y2="220"
+                    gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFC531"/>
+      <stop offset="1" stop-color="#F09E1B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded tile -->
+  <rect x="64" y="64" width="384" height="384" rx="92" fill="url(#tile)"/>
+
+  <!-- </> glyph -->
+  <path d="M212 262 L154 312 L212 362"
+        fill="none" stroke="#33333A" stroke-width="34"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M292 234 L236 386"
+        fill="none" stroke="#33333A" stroke-width="34"
+        stroke-linecap="round"/>
+  <path d="M300 262 L358 312 L300 362"
+        fill="none" stroke="#33333A" stroke-width="34"
+        stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Lightbulb -->
+  <circle cx="356" cy="170" r="42" fill="url(#bulb)"
+          stroke="#33333A" stroke-width="14"/>
+  <path d="M372 150 a20 20 0 0 0 -14 -10"
+        fill="none" stroke="#FFE9A8" stroke-width="10" stroke-linecap="round"/>
+  <rect x="336" y="216" width="40" height="20" rx="9"
+        fill="#F4F4F5" stroke="#33333A" stroke-width="12"/>
+
+  <!-- Idea rays -->
+  <g stroke="#33333A" stroke-width="13" stroke-linecap="round">
+    <path d="M282 106 L290 124"/>
+    <path d="M338 82 L340 102"/>
+    <path d="M394 90 L380 110"/>
+    <path d="M420 140 L402 148"/>
+  </g>
+</svg>

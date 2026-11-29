@@ -1,0 +1,467 @@
+{
+  "name": "explainix",
+  "displayName": "Explainix — AI Code Tutor",
+  "description": "AI-powered code tutor: explains selected code with educational comments in Persian (فارسی) or English, without ever changing your code.",
+  "version": "1.1.0",
+  "publisher": "explainix",
+  "license": "MIT",
+  "icon": "media/explainix-logo.png",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Education",
+    "Machine Learning",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "explain",
+    "tutor",
+    "learning",
+    "persian",
+    "farsi",
+    "comments",
+    "ai",
+    "openai",
+    "glm",
+    "z.ai",
+    "codex"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "explainix.explainSelection",
+        "title": "Explainix: Explain Selected Code",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.explainFile",
+        "title": "Explainix: Explain Entire File",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.explainProject",
+        "title": "Explainix: Explain Project",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.selectLanguage",
+        "title": "Explainix: Select Comment Language / انتخاب زبان توضیحات",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.selectDepth",
+        "title": "Explainix: Select Explanation Depth",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.selectProvider",
+        "title": "Explainix: Select AI Provider",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.setApiKey",
+        "title": "Explainix: Set API Key",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.clearApiKey",
+        "title": "Explainix: Clear API Key",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.showOutput",
+        "title": "Explainix: Show Output Log",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.codexLogin",
+        "title": "Explainix: Login to ChatGPT (Codex) — ورود با مرورگر",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.selectModel",
+        "title": "Explainix: Select AI Model — انتخاب مدل هوش مصنوعی",
+        "category": "Explainix"
+      },
+      {
+        "command": "explainix.testConnection",
+        "title": "Explainix: Test Connection — تست اتصال",
+        "category": "Explainix"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "explainix.explainSelection",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "editorTextFocus"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "explainix.explainSelection",
+          "when": "editorTextFocus && editorHasSelection",
+          "group": "explainix@1"
+        },
+        {
+          "command": "explainix.explainFile",
+          "when": "editorTextFocus",
+          "group": "explainix@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "explainix.explainSelection"
+        },
+        {
+          "command": "explainix.explainFile"
+        },
+        {
+          "command": "explainix.explainProject"
+        },
+        {
+          "command": "explainix.selectLanguage"
+        },
+        {
+          "command": "explainix.selectDepth"
+        },
+        {
+          "command": "explainix.selectProvider"
+        },
+        {
+          "command": "explainix.setApiKey"
+        },
+        {
+          "command": "explainix.clearApiKey"
+        },
+        {
+          "command": "explainix.showOutput"
+        },
+        {
+          "command": "explainix.codexLogin"
+        },
+        {
+          "command": "explainix.selectModel"
+        },
+        {
+          "command": "explainix.testConnection"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "explainix",
+          "title": "Explainix",
+          "icon": "media/explainix-mark.svg"
+        }
+      ]
+    },
+    "views": {
+      "explainix": [
+        {
+          "type": "webview",
+          "id": "explainix.sidebar",
+          "name": "Explainix"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Explainix",
+      "properties": {
+        "explainix.commentLanguage": {
+          "type": "string",
+          "enum": [
+            "fa",
+            "en"
+          ],
+          "default": "fa",
+          "enumDescriptions": [
+            "Persian (فارسی) — explanations are written in Persian, identifiers stay in English",
+            "English — explanations are written in English"
+          ],
+          "markdownDescription": "Language of the generated educational comments. Takes effect immediately, no restart needed. / زبان توضیحات تولیدشده؛ تغییر آن بدون راه‌اندازی مجدد اعمال می‌شود."
+        },
+        "explainix.explanationDepth": {
+          "type": "string",
+          "enum": [
+            "beginner",
+            "intermediate",
+            "advanced",
+            "comprehensive"
+          ],
+          "default": "comprehensive",
+          "enumDescriptions": [
+            "Beginner — fundamentals first, simple vocabulary",
+            "Intermediate — concepts and execution flow",
+            "Advanced — architecture, edge cases, design rationale",
+            "Comprehensive — all sections, step-by-step teaching (default)"
+          ],
+          "description": "How deep and detailed the educational explanation should be."
+        },
+        "explainix.provider": {
+          "type": "string",
+          "enum": [
+            "openai",
+            "zai",
+            "codex-cli"
+          ],
+          "default": "openai",
+          "enumDescriptions": [
+            "OpenAI-compatible API (API key stored in SecretStorage)",
+            "Z.AI GLM Coding Plan (official coding endpoint)",
+            "ChatGPT subscription via the official Codex CLI"
+          ],
+          "description": "Which AI provider to use for generating explanations."
+        },
+        "explainix.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "AI model used for explanations. This mirrors the model of the **active** provider and is kept in sync with the per-provider preferences (`explainix.openai.model`, `explainix.zai.model`, `explainix.codexCli.model`), so switching providers restores each provider’s previous model. Leave empty to use the provider default. Change it with **Explainix: Select AI Model**, the Explainix sidebar, or here."
+        },
+        "explainix.insertMode": {
+          "type": "string",
+          "enum": [
+            "preview",
+            "direct"
+          ],
+          "default": "preview",
+          "enumDescriptions": [
+            "Preview — review generated comments before inserting (Accept / Edit / Regenerate / Cancel)",
+            "Direct — insert immediately after generation (still fully undoable)"
+          ],
+          "description": "Whether to preview generated comments before inserting them into the file."
+        },
+        "explainix.streaming": {
+          "type": "boolean",
+          "default": true,
+          "description": "Stream provider responses where supported."
+        },
+        "explainix.temperature": {
+          "type": "number",
+          "default": 0.3,
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Sampling temperature for the model (lower = more factual)."
+        },
+        "explainix.maxRetries": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Automatic retries for transient failures (429, 5xx, network errors)."
+        },
+        "explainix.retryBaseDelayMs": {
+          "type": "integer",
+          "default": 500,
+          "minimum": 10,
+          "description": "Base delay (ms) for exponential backoff between retries."
+        },
+        "explainix.outputMaxTokens": {
+          "type": "integer",
+          "default": 3072,
+          "minimum": 256,
+          "description": "Maximum number of tokens the model may generate for one explanation."
+        },
+        "explainix.openai.baseUrl": {
+          "type": "string",
+          "default": "https://api.openai.com/v1",
+          "description": "OpenAI-compatible base URL (chat completions are posted to {baseUrl}/chat/completions)."
+        },
+        "explainix.openai.model": {
+          "type": "string",
+          "default": "gpt-4o-mini",
+          "description": "Model name used with the OpenAI-compatible provider.",
+          "markdownDescription": "Model used with the OpenAI-compatible provider. Stored per provider — switching providers keeps this choice and restores it when you switch back. Use **Explainix: Select AI Model** to pick from discovered or curated models."
+        },
+        "explainix.openai.requestTimeoutMs": {
+          "type": "integer",
+          "default": 120000,
+          "description": "Request timeout (ms) for the OpenAI-compatible provider."
+        },
+        "explainix.zai.baseUrl": {
+          "type": "string",
+          "default": "https://api.z.ai/api/coding/paas/v4",
+          "description": "Z.AI base URL. Keep the official GLM Coding Plan endpoint (…/api/coding/paas/v4); the general open-platform endpoint is a different product."
+        },
+        "explainix.zai.model": {
+          "type": "string",
+          "default": "glm-4.6",
+          "description": "GLM model name used with the Z.AI Coding Plan.",
+          "markdownDescription": "Model used with the Z.AI GLM Coding Plan (e.g. glm-4.6, glm-4.5-air). Stored per provider — switching providers keeps this choice and restores it when you switch back. Use **Explainix: Select AI Model** to pick from discovered or curated models."
+        },
+        "explainix.zai.requestTimeoutMs": {
+          "type": "integer",
+          "default": 120000,
+          "description": "Request timeout (ms) for the Z.AI provider."
+        },
+        "explainix.codexCli.path": {
+          "type": "string",
+          "default": "codex",
+          "description": "Path to the official Codex CLI binary used for ChatGPT-subscription auth."
+        },
+        "explainix.codexCli.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "exec",
+            "--skip-git-repo-check",
+            "-"
+          ],
+          "description": "Arguments passed to the Codex CLI. The prompt is written to stdin ('-' reads stdin)."
+        },
+        "explainix.codexCli.model": {
+          "type": "string",
+          "default": "",
+          "description": "Optional model override passed to the Codex CLI (appended as '--model <name>' when non-empty).",
+          "markdownDescription": "Model passed to the Codex CLI via --model (empty = CLI default). Stored per provider — switching providers keeps this choice and restores it when you switch back."
+        },
+        "explainix.codexCli.requestTimeoutMs": {
+          "type": "integer",
+          "default": 180000,
+          "description": "Timeout (ms) for a Codex CLI invocation."
+        },
+        "explainix.context.includeFileContext": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include the current file content (capped) as context for the explanation."
+        },
+        "explainix.context.includeRelatedFiles": {
+          "type": "boolean",
+          "default": true,
+          "description": "Search the workspace for definitions of unresolved symbols and include short previews."
+        },
+        "explainix.context.maxRelatedDefinitions": {
+          "type": "integer",
+          "default": 6,
+          "minimum": 0,
+          "maximum": 20,
+          "description": "Maximum number of related definitions retrieved from the workspace."
+        },
+        "explainix.context.maxContextChars": {
+          "type": "integer",
+          "default": 12000,
+          "description": "Total character budget for workspace context sent to the model."
+        },
+        "explainix.context.maxDefinitionLines": {
+          "type": "integer",
+          "default": 40,
+          "description": "Maximum lines included per related definition."
+        },
+        "explainix.selection.maxSelectionLines": {
+          "type": "integer",
+          "default": 800,
+          "description": "Selections longer than this are explained at a high level with the input truncated."
+        },
+        "explainix.selection.maxSelectionChars": {
+          "type": "integer",
+          "default": 24000,
+          "description": "Selections larger than this many characters are truncated safely before sending."
+        },
+        "explainix.comments.fallbackLinePrefix": {
+          "type": "string",
+          "default": "//",
+          "description": "Comment prefix used for languages that are not in the built-in registry."
+        },
+        "explainix.comments.docStyle": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "line",
+            "doc"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "Auto — use documentation comments for functions/classes when the language supports them",
+            "Line — always use plain line comments",
+            "Doc — always prefer documentation comments when available"
+          ],
+          "description": "Comment style preference for languages that support doc comments (JSDoc, GoDoc, Rust ///, C# ///, …)."
+        },
+        "explainix.privacy.excludedGlobs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/.env*",
+            "**/*.pem",
+            "**/*.key",
+            "**/id_rsa*",
+            "**/credentials*",
+            "**/secrets*",
+            "**/*.p12",
+            "**/*.pfx"
+          ],
+          "description": "Glob patterns never read or sent to the AI provider."
+        },
+        "explainix.project.maxFiles": {
+          "type": "integer",
+          "default": 400,
+          "description": "Maximum number of files indexed by Explain Project."
+        },
+        "explainix.project.maxTreeEntries": {
+          "type": "integer",
+          "default": 250,
+          "description": "Maximum number of file paths included in the project tree sent to the model."
+        },
+        "explainix.project.maxFilePreviewLines": {
+          "type": "integer",
+          "default": 60,
+          "description": "Maximum lines previewed per entry-point file in Explain Project."
+        },
+        "explainix.statusBar.show": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the Explainix status bar item (current comment language, click to change)."
+        },
+        "explainix.logLevel": {
+          "type": "string",
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ],
+          "default": "info",
+          "description": "Verbosity of the Explainix output channel. Sensitive values are always redacted."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "node esbuild.js --production",
+    "compile": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "build:tests": "tsc -p ./",
+    "lint": "tsc -p ./ --noEmit",
+    "test:unit": "npm run build:tests && mocha",
+    "test:integration": "npm run build:tests && node scripts/runIntegration.js",
+    "test": "npm run test:unit && npm run test:integration",
+    "package": "npm run vscode:prepublish && vsce package -o explainix-$npm_package_version.vsix"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.6",
+    "@types/node": "^18.19.0",
+    "@types/vscode": "1.85.0",
+    "@vscode/test-cli": "^0.0.6",
+    "@vscode/test-electron": "^2.4.0",
+    "@vscode/vsce": "^3.9.2",
+    "esbuild": "^0.21.5",
+    "mocha": "^10.4.0",
+    "typescript": "^5.4.5"
+  },
+  "overrides": {
+    "cheerio": "1.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/explainix/explainix.git"
+  }
+}

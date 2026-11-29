@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="512"
+     height="512"
+     viewBox="0 0 512 512">
+  <!--
+    Activity-bar variant. VS Code renders this icon as a single-color mask:
+    opaque pixels take the theme foreground color, so the </> glyph is cut
+    out of the tile to stay visible.
+  -->
+  <defs>
+    <mask id="glyph-cut">
+      <rect x="64" y="64" width="384" height="384" rx="92" fill="white"/>
+      <path d="M212 262 L154 312 L212 362"
+            fill="none" stroke="black" stroke-width="34"
+            stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M292 234 L236 386"
+            fill="none" stroke="black" stroke-width="34"
+            stroke-linecap="round"/>
+      <path d="M300 262 L358 312 L300 362"
+            fill="none" stroke="black" stroke-width="34"
+            stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+
+  <rect x="64" y="64" width="384" height="384" rx="92" fill="#FFD600" mask="url(#glyph-cut)"/>
+
+  <!-- Idea rays -->
+  <g stroke="#FFD600" stroke-width="13" stroke-linecap="round">
+    <path d="M282 106 L290 124"/>
+    <path d="M338 82 L340 102"/>
+    <path d="M394 90 L380 110"/>
+    <path d="M420 140 L402 148"/>
+  </g>
+</svg>

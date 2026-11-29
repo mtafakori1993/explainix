@@ -1,0 +1,16 @@
+.vscode/**
+src/**
+test/**
+out/**
+dist/**/*.map
+node_modules/**
+.vscode-test/**
+esbuild.js
+tsconfig.json
+.vscode-test.mjs
+.mocharc.json
+.gitignore
+**/*.ts
+scripts/**
+Explainix Code & Knowledge Emblem.png
+Code Lightbulb Tile.png

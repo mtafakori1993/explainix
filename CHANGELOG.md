@@ -3,6 +3,14 @@
 All notable changes to Explainix are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.4] — Results open independently of the running process
+
+### Changed
+
+- **Completed results no longer wait for the running process** — clicking **Open** on a finished request now takes the panel immediately, even while another generation is streaming: the live stream is buffered and resumes automatically as soon as the review is closed. The "opens automatically when the current process finishes" deferral (and its notice) is gone — every ready result is readable on demand.
+- The review picker lost its deferral bookkeeping (`pendingJobId`); auto-review stays bounded by the presented-set loop guard.
+
+
 ## [1.2.3] — Reopen result after closing the panel
 
 ### Fixed

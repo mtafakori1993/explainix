@@ -2,7 +2,7 @@
   "name": "explainix",
   "displayName": "Explainix — AI Code Tutor",
   "description": "AI-powered code tutor: explains selected code with educational comments in Persian (فارسی) or English, without ever changing your code.",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "publisher": "mtafakori1993",
   "license": "MIT",
   "icon": "media/explainix-logo.png",

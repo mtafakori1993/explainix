@@ -17,6 +17,7 @@ function settings(overrides: Partial<Record<string, unknown>> = {}) {
     outputMaxTokens: 512,
     openai: { baseUrl: 'http://unset', model: 'test-model', requestTimeoutMs: 10000 },
     zai: { baseUrl: 'http://unset', model: 'glm-4.6', requestTimeoutMs: 10000 },
+    openrouter: { baseUrl: 'http://unset', model: '', requestTimeoutMs: 10000 },
     codexCli: { path: 'codex', args: ['exec', '-'], model: '', requestTimeoutMs: 10000 },
     ...overrides,
   };

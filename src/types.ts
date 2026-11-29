@@ -7,7 +7,7 @@ export type CommentLanguage = 'fa' | 'en';
 export type ExplanationDepth = 'beginner' | 'intermediate' | 'advanced' | 'comprehensive';
 export type InsertMode = 'preview' | 'direct';
 export type DocStyleMode = 'auto' | 'line' | 'doc';
-export type ProviderId = 'openai' | 'zai' | 'codex-cli';
+export type ProviderId = 'openai' | 'zai' | 'openrouter' | 'codex-cli';
 
 export type CodeKind =
   | 'function'
@@ -32,6 +32,7 @@ export interface ProviderRuntimeSettings {
   outputMaxTokens: number;
   openai: { baseUrl: string; model: string; requestTimeoutMs: number };
   zai: { baseUrl: string; model: string; requestTimeoutMs: number };
+  openrouter: { baseUrl: string; model: string; requestTimeoutMs: number };
   codexCli: { path: string; args: string[]; model: string; requestTimeoutMs: number };
 }
 
@@ -109,10 +110,22 @@ export interface UsageInfo {
   totalTokens?: number;
 }
 
+/** Price per token in USD (as advertised by the provider, e.g. OpenRouter). */
+export interface ModelPricing {
+  prompt: number;
+  completion: number;
+}
+
 /** A model offered by a provider (discovered or curated). */
 export interface ModelInfo {
   id: string;
   ownedBy?: string;
+  /** Human-readable display name, when the provider publishes one. */
+  name?: string;
+  /** Advertised context window in tokens, when known. */
+  contextLength?: number;
+  /** Advertised price per token, when known (free models report zeros). */
+  pricing?: ModelPricing;
 }
 
 /** Where a model list came from. */

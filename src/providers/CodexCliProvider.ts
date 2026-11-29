@@ -12,9 +12,15 @@
  * Limitations (documented in README.md): streaming and token-usage
  * reporting depend on the CLI version; the binary must be installed and
  * logged in; timeouts and cancellation kill the child process.
+ *
+ * Model discovery reads the CLI's own cache (`$CODEX_HOME/models_cache.json`,
+ * default `~/.codex/models_cache.json`) via `jq` with a native JSON-parsing
+ * fallback. When discovery fails — or no model is selected — the CLI runs
+ * with its own default model; Explainix never forces an unsupported model.
  */
 import { spawn } from 'node:child_process';
 import type { ModelInfo, ModelListResult, ProviderRuntimeSettings } from '../types';
+import { codexModelsCachePath, readCodexModelSlugs } from './codexModels';
 import { ProviderError, type AIProvider, type CancelLike, type CompletionOptions, type CompletionResult } from './AIProvider';
 
 const MAX_CAPTURE_CHARS = 200_000;
@@ -119,19 +125,26 @@ export class CodexCliProvider implements AIProvider {
   }
 
   curatedModels(): ModelInfo[] {
-    return [
-      { id: 'gpt-5-codex', ownedBy: 'openai' },
-      { id: 'gpt-5', ownedBy: 'openai' },
-    ];
+    // No hardcoded Codex model ids: the set of valid models depends on the
+    // signed-in account and CLI version, so it is always discovered from the
+    // Codex CLI's own models cache (see listModels). An empty list plus the
+    // CLI default model is the safe fallback.
+    return [];
   }
 
-  async listModels(_token: CancelLike): Promise<ModelListResult> {
-    // The CLI does not expose a model-discovery API; curated ids only.
-    return {
-      models: this.curatedModels(),
-      source: 'unavailable',
-      notice: 'the Codex CLI does not expose model discovery — pick from the curated list or type a model id',
-    };
+  async listModels(token: CancelLike): Promise<ModelListResult> {
+    token.onCancellationRequested(() => this.cancel());
+    const cachePath = codexModelsCachePath();
+    const result = await readCodexModelSlugs({ cachePath });
+    if (result.slugs.length === 0) {
+      return {
+        models: [],
+        source: 'unavailable',
+        notice: result.error ?? 'no models found in the Codex CLI cache — the CLI will use its default model; you can also type a model id',
+      };
+    }
+    // Slugs are passed through verbatim — never rewritten or filtered.
+    return { models: result.slugs.map((slug) => ({ id: slug, ownedBy: 'openai' })), source: 'dynamic' };
   }
 
   cancel(): void {

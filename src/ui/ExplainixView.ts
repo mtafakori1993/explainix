@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import type { ModelInfo, ModelSource } from '../types';
+import type { ModelInfo, ModelSource, ProviderId, CommentLanguage } from '../types';
 import { PROVIDER_DISPLAY_NAMES, createProvider, type CancelLike } from '../providers/AIProvider';
+import { formatModelDetails } from '../utils/modelCapabilities';
 import {
   applyModelSelection,
   readSettings,
@@ -8,6 +9,10 @@ import {
   updateSetting,
 } from '../settings';
 import type { SecretManager } from '../security/SecretManager';
+import type {
+  QueueSnapshot,
+  QueueUiAction,
+} from '../queue/types';
 
 type ViewMessage =
   | { type: 'explainSelection' }
@@ -22,7 +27,10 @@ type ViewMessage =
   | { type: 'openSettings' }
   | { type: 'setApiKey' }
   | { type: 'clearApiKey' }
-  | { type: 'showOutput' };
+  | { type: 'showOutput' }
+  | { type: 'queueAction'; action: QueueUiAction; id: string }
+  | { type: 'queueCancelAll' }
+  | { type: 'queueClearCompleted' };
 
 interface ViewState {
   language: string;
@@ -33,16 +41,39 @@ interface ViewState {
   providerConfigured: boolean;
 }
 
+/** What the webview needs from the queue controller (loosely coupled). */
+export interface QueueBridge {
+  snapshotForView(): { snapshot: QueueSnapshot; language: CommentLanguage };
+  handleUiAction(action: QueueUiAction, id?: string): void;
+  cancelAll(): void;
+  clearCompleted(): void;
+  showProcesses(): void;
+}
+
 const NOOP_CANCEL: CancelLike = {
   isCancellationRequested: false,
   onCancellationRequested: () => ({ dispose(): void {} }),
 };
 
+/** Model entry sent to the webview: id plus a pre-formatted display label. */
+interface ViewModelEntry {
+  id: string;
+  label: string;
+}
+
+/** Builds the dropdown label: "id — Name · free · 200k ctx". */
+function modelDropdownLabel(model: ModelInfo): string {
+  const details = formatModelDetails(model);
+  const name = model.name && model.name !== model.id ? ` — ${model.name}` : '';
+  return `${model.id}${name}${details ? `  ·  ${details}` : ''}`;
+}
+
 /**
  * Sidebar webview: the dedicated Explainix configuration view.
  * Provider dropdown, model dropdown (discovered/curated + manual entry),
  * language and depth dropdowns, Refresh Models and Test Connection buttons,
- * and explicit status states (auth failed / discovery unsupported).
+ * explicit status states (auth failed / discovery unsupported), and the
+ * Process Manager (queue list with live status/progress and actions).
  */
 export class ExplainixView {
   private view: vscode.WebviewView | undefined;
@@ -51,17 +82,41 @@ export class ExplainixView {
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly secrets: SecretManager,
+    private readonly queue?: QueueBridge,
   ) {}
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
+    // A re-resolved view replaces any previous visibility subscription.
+    for (const d of this.disposables.splice(0)) {
+      d.dispose();
+    }
     view.webview.options = { enableScripts: true, localResourceRoots: [this.extensionUri] };
     view.webview.onDidReceiveMessage((msg: ViewMessage) => void this.handleMessage(msg));
     view.webview.html = this.html();
+    // Re-push state + models + queue every time the panel (provider settings)
+    // is opened, so lists refresh automatically.
+    this.disposables.push(
+      view.onDidChangeVisibility(() => {
+        if (view.visible) {
+          this.refresh();
+        }
+      }),
+    );
   }
 
   refresh(): void {
     void this.pushState();
+  }
+
+  /** Pushes a queue snapshot into the webview (called by the controller). */
+  postQueue(snapshot: QueueSnapshot, language: CommentLanguage): void {
+    void this.view?.webview.postMessage({ type: 'queue', snapshot, language });
+  }
+
+  /** Scrolls the Process Manager into view (notification deep-link). */
+  revealQueue(): void {
+    void this.view?.webview.postMessage({ type: 'revealQueue' });
   }
 
   private async pushState(): Promise<void> {
@@ -79,6 +134,10 @@ export class ExplainixView {
       providerConfigured: await provider.isConfigured(),
     };
     await this.view.webview.postMessage({ type: 'state', state });
+    if (this.queue) {
+      const { snapshot, language } = this.queue.snapshotForView();
+      this.postQueue(snapshot, language);
+    }
   }
 
   private async sendModels(): Promise<void> {
@@ -89,16 +148,16 @@ export class ExplainixView {
     const provider = createProvider(settings.runtime, this.secrets);
     try {
       const list = await provider.listModels(NOOP_CANCEL);
-      await this.postModels(list.models, list.source, list.notice ?? '', provider.currentModel(), false);
+      await this.postModels(list.models.map(modelDropdownLabel), list.source, list.notice ?? '', provider.currentModel(), false);
     } catch (err) {
       // Auth failures are surfaced as an explicit status in the view.
       const message = err instanceof Error ? err.message : String(err);
-      await this.postModels(provider.curatedModels(), 'unavailable', message, provider.currentModel(), true);
+      await this.postModels(provider.curatedModels().map(modelDropdownLabel), 'unavailable', message, provider.currentModel(), true);
     }
   }
 
   private async postModels(
-    models: ModelInfo[],
+    models: ViewModelEntry[] | string[],
     source: ModelSource,
     notice: string,
     current: string,
@@ -107,7 +166,8 @@ export class ExplainixView {
     if (!this.view) {
       return;
     }
-    await this.view.webview.postMessage({ type: 'models', models, source, notice, current, authFailed });
+    const entries: ViewModelEntry[] = models.map((m) => (typeof m === 'string' ? { id: m, label: m } : m));
+    await this.view.webview.postMessage({ type: 'models', models: entries, source, notice, current, authFailed });
   }
 
   private async handleMessage(msg: ViewMessage): Promise<void> {
@@ -126,7 +186,8 @@ export class ExplainixView {
         this.refresh();
         break;
       case 'setProvider': {
-        const value = msg.value === 'zai' || msg.value === 'codex-cli' || msg.value === 'openai' ? msg.value : 'openai';
+        const valid: ProviderId[] = ['openai', 'zai', 'openrouter', 'codex-cli'];
+        const value = valid.includes(msg.value as ProviderId) ? (msg.value as ProviderId) : 'openai';
         await updateSetting('provider', value);
         await syncModelAfterProviderSwitch(value);
         await this.sendModels();
@@ -164,6 +225,15 @@ export class ExplainixView {
         break;
       case 'showOutput':
         await vscode.commands.executeCommand('explainix.showOutput');
+        break;
+      case 'queueAction':
+        this.queue?.handleUiAction(msg.action, msg.id);
+        break;
+      case 'queueCancelAll':
+        this.queue?.cancelAll();
+        break;
+      case 'queueClearCompleted':
+        this.queue?.clearCompleted();
         break;
       default:
         break;
@@ -203,6 +273,26 @@ export class ExplainixView {
   .brand img { width: 24px; height: 24px; }
   .row { display: flex; gap: 6px; }
   .row > button { flex: 1; }
+  .qhead { display: flex; align-items: center; gap: 6px; cursor: default; }
+  .badge { min-width: 18px; padding: 1px 5px; border-radius: 9px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); font-size: 11px; text-align: center; }
+  .badge.zero { display: none; }
+  .job { border: 1px solid var(--vscode-panel-border); padding: 6px 8px; margin-top: 6px; border-radius: 3px; }
+  .jobhead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .jobtitle { font-weight: 600; font-size: 12px; }
+  .chip { font-size: 10px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--vscode-panel-border); }
+  .chip.queued { color: var(--vscode-descriptionForeground); }
+  .chip.processing { color: var(--vscode-editorInfo-foreground, #3b9eea); }
+  .chip.completed { color: var(--vscode-testing-iconPassed, #2da44e); }
+  .chip.failed { color: var(--vscode-testing-iconFailed, #f85149); }
+  .chip.cancelled { color: var(--vscode-editorWarning-foreground, #d29922); }
+  .jobdesc { font-size: 11px; color: var(--vscode-descriptionForeground); margin-top: 2px; }
+  .bar { height: 4px; background: var(--vscode-progressBar-background, rgba(127,127,127,.3)); margin-top: 5px; border-radius: 2px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--vscode-progressBar-background, #3b9eea); transition: width .3s; }
+  .jobmeta { font-size: 11px; color: var(--vscode-descriptionForeground); margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .joberr { font-size: 11px; color: var(--vscode-testing-iconFailed, #f85149); margin-top: 4px; word-break: break-word; }
+  .jobactions { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
+  .jobactions button { margin-top: 0; padding: 2px 7px; font-size: 11px; }
+  #queueList:empty::after { content: attr(data-empty); color: var(--vscode-descriptionForeground); font-size: 11px; display: block; padding: 4px 0; }
 </style>
 </head>
 <body>
@@ -218,6 +308,7 @@ export class ExplainixView {
     <select id="provider">
       <option value="openai">OpenAI-compatible API</option>
       <option value="zai">Z.AI GLM Coding Plan</option>
+      <option value="openrouter">OpenRouter</option>
       <option value="codex-cli">ChatGPT (Codex CLI)</option>
     </select>
     <div id="providerStatus" class="muted"></div>
@@ -229,6 +320,14 @@ export class ExplainixView {
     <div class="row">
       <button id="btnRefresh" class="secondary">⟳ Refresh Models</button>
       <button id="btnTest">✓ Test Connection</button>
+    </div>
+  </div>
+  <div class="card" id="queueCard">
+    <h3 class="qhead"><span>⚙️</span> <span id="queueTitle">Process Manager / مدیریت پردازش‌ها</span> <span id="qBadge" class="badge zero">0</span></h3>
+    <div id="queueList" data-empty=""></div>
+    <div class="row">
+      <button id="btnCancelAll" class="secondary">✕ Cancel All</button>
+      <button id="btnClearDone" class="secondary">🧹 Clear Completed</button>
     </div>
   </div>
   <div class="card">
@@ -265,6 +364,8 @@ export class ExplainixView {
   sel('btnLog').onclick = () => vscode.postMessage({ type: 'showOutput' });
   sel('btnRefresh').onclick = () => vscode.postMessage({ type: 'refreshModels' });
   sel('btnTest').onclick = () => vscode.postMessage({ type: 'testConnection' });
+  sel('btnCancelAll').onclick = () => vscode.postMessage({ type: 'queueCancelAll' });
+  sel('btnClearDone').onclick = () => vscode.postMessage({ type: 'queueClearCompleted' });
 
   sel('lang').onchange = (e) => vscode.postMessage({ type: 'setLanguage', value: e.target.value });
   sel('depth').onchange = (e) => vscode.postMessage({ type: 'setDepth', value: e.target.value });
@@ -286,7 +387,7 @@ export class ExplainixView {
       seen.add(m.id);
       const opt = document.createElement('option');
       opt.value = m.id;
-      opt.textContent = m.id + (m.ownedBy ? '  ·  ' + m.ownedBy : '');
+      opt.textContent = m.label || m.id;
       if (m.id === current) { opt.selected = true; }
       dropdown.appendChild(opt);
     }
@@ -296,6 +397,142 @@ export class ExplainixView {
       opt.textContent = current + '  (configured)';
       opt.selected = true;
       dropdown.insertBefore(opt, dropdown.firstChild);
+    }
+  }
+
+  // ---- Process Manager (localized fa/en, RTL-aware) -----------------------
+  const L = (fa) => fa
+    ? {
+        title: 'مدیریت پردازش‌ها',
+        empty: 'صف پردازش خالی است.',
+        cancelAll: 'لغو همه',
+        clearCompleted: 'پاک‌سازی پایان‌یافته‌ها',
+        status: { queued: 'در صف', processing: 'در حال پردازش', completed: 'تکمیل شد', failed: 'ناموفق', cancelled: 'لغو شد' },
+        position: (n) => 'موقعیت در صف: ' + faNum(n),
+        eta: (t) => 'حدود ' + t + ' باقی‌مانده',
+        submitted: 'ثبت',
+        view: 'مشاهده',
+        retry: 'تلاش دوباره',
+        cancel: 'لغو',
+        remove: 'حذف',
+        up: 'یک پله بالاتر',
+        down: 'یک پله پایین‌تر',
+        review: 'نمایش نتیجه',
+      }
+    : {
+        title: 'Process Manager',
+        empty: 'The processing queue is empty.',
+        cancelAll: 'Cancel All',
+        clearCompleted: 'Clear Completed',
+        status: { queued: 'Queued', processing: 'Processing', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled' },
+        position: (n) => 'Position ' + n + ' in queue',
+        eta: (t) => '~' + t + ' remaining',
+        submitted: 'submitted',
+        view: 'View',
+        retry: 'Retry',
+        cancel: 'Cancel',
+        remove: 'Remove',
+        up: 'Move up',
+        down: 'Move down',
+        review: 'Show result',
+      };
+  const faNum = (v) => String(v).replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+  const clock = (ts, fa) => {
+    const d = new Date(ts);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return fa ? faNum(hh + ':' + mm) : hh + ':' + mm;
+  };
+  const dur = (ms, fa) => {
+    const s = Math.max(1, Math.round(ms / 1000));
+    const m = Math.floor(s / 60), r = s % 60;
+    if (fa) return m === 0 ? faNum(r) + ' ثانیه' : (r === 0 ? faNum(m) + ' دقیقه' : faNum(m) + ' دقیقه و ' + faNum(r) + ' ثانیه');
+    return m === 0 ? s + 's' : (r === 0 ? m + 'm' : m + 'm ' + r + 's');
+  };
+  const esc = (text) => { const el = document.createElement('span'); el.textContent = text == null ? '' : String(text); return el; };
+
+  function renderQueue(snapshot, lang) {
+    const fa = lang === 'fa';
+    const labels = L(fa);
+    document.body.dir = fa ? 'rtl' : 'ltr';
+    sel('queueTitle').textContent = labels.title;
+    sel('btnCancelAll').textContent = '✕ ' + labels.cancelAll;
+    sel('btnClearDone').textContent = '🧹 ' + labels.clearCompleted;
+    const list = sel('queueList');
+    list.dataset.empty = labels.empty;
+    list.innerHTML = '';
+    const total = (snapshot.active || 0) + (snapshot.pending || 0);
+    const badge = sel('qBadge');
+    badge.textContent = String(total);
+    badge.classList.toggle('zero', total === 0);
+    for (const job of snapshot.jobs || []) {
+      const box = document.createElement('div');
+      box.className = 'job';
+      const head = document.createElement('div');
+      head.className = 'jobhead';
+      const chip = document.createElement('span');
+      chip.className = 'chip ' + job.status;
+      chip.textContent = labels.status[job.status] || job.status;
+      const title = document.createElement('span');
+      title.className = 'jobtitle';
+      title.textContent = job.title;
+      head.appendChild(chip);
+      head.appendChild(title);
+      box.appendChild(head);
+      if (job.description) {
+        const desc = document.createElement('div');
+        desc.className = 'jobdesc';
+        desc.textContent = job.description;
+        box.appendChild(desc);
+      }
+      if (job.status === 'processing' && typeof job.progress === 'number') {
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        const fill = document.createElement('div');
+        fill.style.width = Math.max(2, Math.min(100, Math.round(job.progress))) + '%';
+        bar.appendChild(fill);
+        box.appendChild(bar);
+      }
+      const meta = document.createElement('div');
+      meta.className = 'jobmeta';
+      const bits = [];
+      if (job.status === 'queued' && typeof job.position === 'number') { bits.push(labels.position(job.position)); }
+      if (job.submittedAt) { bits.push(labels.submitted + ': ' + clock(job.submittedAt, fa)); }
+      if (job.etaMs != null) { bits.push(labels.eta(dur(job.etaMs, fa))); }
+      else if (job.status === 'completed' && job.startedAt && job.finishedAt) { bits.push(dur(job.finishedAt - job.startedAt, fa)); }
+      meta.textContent = bits.join('  ·  ');
+      box.appendChild(meta);
+      if (job.error) {
+        const err = document.createElement('div');
+        err.className = 'joberr';
+        err.textContent = job.error;
+        box.appendChild(err);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'jobactions';
+      const act = (label, kind, jobId) => {
+        const b = document.createElement('button');
+        b.className = 'secondary';
+        b.textContent = label;
+        b.title = label;
+        b.onclick = () => vscode.postMessage({ type: 'queueAction', action: kind, id: jobId });
+        return b;
+      };
+      if (job.status === 'queued') {
+        actions.appendChild(act('↑', 'up', job.id));
+        actions.appendChild(act('↓', 'down', job.id));
+        actions.appendChild(act('✕ ' + labels.cancel, 'cancel', job.id));
+      } else if (job.status === 'processing') {
+        actions.appendChild(act('✕ ' + labels.cancel, 'cancel', job.id));
+      } else if (job.status === 'completed') {
+        if (!job.reviewed) { actions.appendChild(act('👁 ' + labels.view, 'view', job.id)); }
+        actions.appendChild(act('🗑 ' + labels.remove, 'remove', job.id));
+      } else if (job.status === 'failed' || job.status === 'cancelled') {
+        actions.appendChild(act('⟳ ' + labels.retry, 'retry', job.id));
+        actions.appendChild(act('🗑 ' + labels.remove, 'remove', job.id));
+      }
+      if (actions.childElementCount > 0) { box.appendChild(actions); }
+      list.appendChild(box);
     }
   }
 
@@ -309,6 +546,7 @@ export class ExplainixView {
       sel('providerStatus').innerHTML = m.state.providerConfigured
         ? '<span class="ok">● credential configured</span>'
         : '<span class="bad">● no credential — use "Set API Key" (or codex login)</span>';
+      document.body.dir = m.state.language === 'fa' ? 'rtl' : 'ltr';
       vscode.postMessage({ type: 'refreshModels' });
     } else if (m.type === 'models') {
       fillModels(m.models, m.current);
@@ -322,6 +560,10 @@ export class ExplainixView {
       } else {
         statusEl.innerHTML = '<span class="warn">● discovery unavailable — curated list shown; you can type any model ID</span>';
       }
+    } else if (m.type === 'queue') {
+      renderQueue(m.snapshot, m.language);
+    } else if (m.type === 'revealQueue') {
+      sel('queueCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
 

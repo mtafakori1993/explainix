@@ -9,6 +9,7 @@ import type { CancellationToken } from 'vscode';
 import type { ModelInfo, ModelListResult, ProviderId, ProviderRuntimeSettings, UsageInfo } from '../types';
 import { OpenAIProvider } from './OpenAIProvider';
 import { ZAIProvider } from './ZAIProvider';
+import { OpenRouterProvider } from './OpenRouterProvider';
 import { CodexCliProvider } from './CodexCliProvider';
 
 export interface ChatMessage {
@@ -97,12 +98,14 @@ export interface AIProvider {
 export const PROVIDER_DISPLAY_NAMES: Record<ProviderId, string> = {
   openai: 'OpenAI-compatible API',
   zai: 'Z.AI GLM Coding Plan',
+  openrouter: 'OpenRouter',
   'codex-cli': 'ChatGPT (Codex CLI)',
 };
 
 export const SECRET_KEY_BY_PROVIDER: Partial<Record<ProviderId, string>> = {
   openai: 'explainix.openai.apiKey',
   zai: 'explainix.zai.apiKey',
+  openrouter: 'explainix.openrouter.apiKey',
 };
 
 export function createProvider(settings: ProviderRuntimeSettings, secrets: SecretReader): AIProvider {
@@ -111,6 +114,8 @@ export function createProvider(settings: ProviderRuntimeSettings, secrets: Secre
       return new OpenAIProvider(settings, secrets);
     case 'zai':
       return new ZAIProvider(settings, secrets);
+    case 'openrouter':
+      return new OpenRouterProvider(settings, secrets);
     case 'codex-cli':
       return new CodexCliProvider(settings);
     default: {

@@ -123,10 +123,11 @@ function richText(text: string): string {
     /`([^`]+)`|\b((?:[A-Z][a-z0-9]+){2,}|[a-z]+(?:_[a-z0-9]+)+|[A-Za-z]+\(\)|\w+\.\w+)\b/g,
     (match, backticked, token) => {
       if (backticked) {
-        return `<code class="term">${esc(backticked)}</code>`;
+        // `escaped` is already HTML-escaped once — do not escape again.
+        return `<code class="term">${backticked}</code>`;
       }
       if (token && token.length >= 4) {
-        return `<code class="term">${esc(token)}</code>`;
+        return `<code class="term">${token}</code>`;
       }
       return match;
     },

@@ -5,6 +5,7 @@
  * Explainix never silently switches models. Unknown models get a
  * deliberately conservative window so we never overflow them.
  */
+import type { ModelInfo } from '../types';
 
 const FALLBACK_WINDOW_TOKENS = 32_768;
 
@@ -47,4 +48,55 @@ export function effectiveContextChars(maxContextChars: number, modelId: string):
 export function isValidModelId(modelId: string): boolean {
   const id = (modelId || '').trim();
   return id.length > 0 && id.length <= 128 && !/[\s]/.test(id) && !/[<>]/.test(id);
+}
+
+/** True when the model advertises zero cost for both prompt and completion. */
+export function isFreeModel(info: ModelInfo): boolean {
+  return Boolean(info.pricing && info.pricing.prompt === 0 && info.pricing.completion === 0);
+}
+
+/** Formats a per-token USD price as the conventional per-million price. */
+export function formatPricePerMillion(perToken: number): string {
+  const perMillion = perToken * 1_000_000;
+  if (perMillion === 0) {
+    return '$0';
+  }
+  if (Number.isInteger(perMillion)) {
+    return `$${perMillion}`;
+  }
+  const digits = perMillion >= 10 ? 1 : 2;
+  return `$${perMillion.toFixed(digits)}`;
+}
+
+/**
+ * Compact model details line for selectors, e.g.
+ * "free · 200k ctx" or "$3.00/M in · $15.00/M out · 200k ctx".
+ * Returns an empty string when the provider publishes no metadata.
+ */
+export function formatModelDetails(info: ModelInfo): string {
+  const parts: string[] = [];
+  if (info.pricing) {
+    if (isFreeModel(info)) {
+      parts.push('free');
+    } else {
+      parts.push(`${formatPricePerMillion(info.pricing.prompt)}/M in`, `${formatPricePerMillion(info.pricing.completion)}/M out`);
+    }
+  }
+  if (info.contextLength && info.contextLength > 0) {
+    parts.push(formatContextLength(info.contextLength));
+  }
+  return parts.join(' · ');
+}
+
+/** Renders a token count compactly: 128000 → "128k", 1050000 → "1.05M". */
+export function formatContextLength(tokens: number): string {
+  if (tokens >= 1_000_000) {
+    const millions = tokens / 1_000_000;
+    return `${trimTrailingZeros(millions.toFixed(2))}M ctx`;
+  }
+  return `${Math.round(tokens / 1000)}k ctx`;
+}
+
+function trimTrailingZeros(text: string): string {
+  return text.replace(/\.?0+$/, '');
 }

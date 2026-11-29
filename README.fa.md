@@ -23,7 +23,9 @@ Explainix یک دستیار آموزشی و توضیح‌دهنده‌ی کد م
 - **توضیح کل فایل** — کامنت مرور کلی فایل را بالای سند (زیر خطوط shebang) درج می‌کند.
 - **توضیح پروژه** — درخت فایل‌ها، manifestها و نقاط ورود را اسکن می‌کند و یک سند کامل Markdown از معماری پروژه به زبان انتخابی شما تولید می‌کند.
 - **پیش‌نمایش پیش از درج** — بازبینی، ویرایش، تولید دوباره، تغییر زبان/سطح، پذیرش یا انصراف. تا وقتی شما تأیید نکنید هیچ چیزی در فایل نوشته نمی‌شود.
-- **چند سرویس‌دهنده‌ی هوش مصنوعی** — API سازگار با OpenAI، طرح GLM Coding Plan شرکت Z.AI و ChatGPT از طریق Codex CLI رسمی — همگی پشت یک لایه‌ی انتزاعی تمیز.
+- **چند سرویس‌دهنده‌ی هوش مصنوعی** — API سازگار با OpenAI، طرح GLM Coding Plan شرکت Z.AI، OpenRouter (مدل‌های رایگان و پولی با کاتالوگ زنده) و ChatGPT از طریق Codex CLI رسمی — همگی پشت یک لایه‌ی انتزاعی تمیز.
+- **صف پردازش و مدیریت وظایف** — چند درخواست پشت‌سرهم بفرستید: درخواست‌ها در صف پردازشِ پایدار اجرا می‌شوند؛ فهرست زنده‌ی صف (وضعیت، درصد پیشرفت، زمان تخمینی) به‌همراه لغو/تلاش دوباره/جابه‌جایی و ماندگاری پس از reload.
+- **کشف خودکار مدل‌ها** — کاتالوگ OpenRouter و endpointهای سازگار با OpenAI به‌صورت زنده خوانده می‌شود؛ مدل‌های Codex CLI از کش خود CLI (`$CODEX_HOME/models_cache.json`) با `jq` و در نبود آن با JSON-parse بومی کشف می‌شوند — هیچ شناسه‌ی مدلی هاردکد نشده است.
 - **امنیت در طراحی** — کلیدهای API فقط در SecretStorage ویرایشگر ذخیره می‌شوند؛ هرگز در تنظیمات، سورس، لاگ‌ها یا کامنت‌های تولیدشده ظاهر نمی‌شوند.
 - **غیرمسدودکننده و پایدار** — کاملاً غیرهمزمان با نوار پیشرفت، امکان لغو درخواست، مدیریت timeout، تلاش دوباره‌ی خودکار با پشتیبانی از `Retry-After`، مدیریت محدودیت نرخ (rate limit)، محافظت در برابر پاسخ‌های خراب، پاک‌سازی Markdown و تشخیص کامنت تکراری.
 
@@ -34,7 +36,7 @@ Explainix یک دستیار آموزشی و توضیح‌دهنده‌ی کد م
 ### نصب از فایل بسته‌ی VSIX
 
 ```bash
-code --install-extension explainix-1.1.0.vsix
+code --install-extension explainix-1.2.0.vsix
 ```
 
 سپس VS Code را دوباره بارگذاری (Reload) کنید. آیکون Explainix را در Activity Bar می‌بینید.
@@ -43,8 +45,8 @@ code --install-extension explainix-1.1.0.vsix
 
 ```bash
 npm install
-npm run package        # ساخت فایل explainix-1.1.0.vsix
-code --install-extension explainix-1.1.0.vsix
+npm run package        # ساخت فایل explainix-1.2.0.vsix
+code --install-extension explainix-1.2.0.vsix
 ```
 
 ---
@@ -75,9 +77,10 @@ code --install-extension explainix-1.1.0.vsix
 | `Explainix: Explain Project` | تولید سند Markdown معماری پروژه |
 | `Explainix: Select Comment Language / انتخاب زبان توضیحات` | جابه‌جایی بین فارسی و انگلیسی |
 | `Explainix: Select Explanation Depth` | مبتدی / متوسط / پیشرفته / جامع |
-| `Explainix: Select AI Provider` | OpenAI / طرح GLM Coding Plan زد‌ات‌آی / ChatGPT با Codex CLI |
+| `Explainix: Select AI Provider` | OpenAI / طرح GLM Coding Plan زد‌ات‌آی / OpenRouter / ChatGPT با Codex CLI |
 | `Explainix: Select AI Model — انتخاب مدل` | انتخاب مدل دقیق برای سرویس‌دهنده‌ی فعال (کشف خودکار در صورت پشتیبانی، فهرست پیشنهادی در غیر این صورت، یا ورود دستی شناسه مدل) |
 | `Explainix: Test Connection — تست اتصال` | بررسی احراز هویت، اتصال و در دسترس بودن مدل انتخابی با یک درخواست واقعی کوچک |
+| `Explainix: Show Process Queue — مشاهده صف پردازش` | باز کردن مدیریت پردازش‌ها در پنل کناری (وضعیت صف، پیشرفت، لغو/تلاش دوباره/جابه‌جایی) |
 | `Explainix: Login to ChatGPT (Codex) — ورود با مرورگر` | اجرای `codex login` در ترمینال — ورود مرورگری برای اشتراک ChatGPT (بدون کلید API) |
 | `Explainix: Set API Key` | ذخیره‌ی امن کلید API در SecretStorage |
 | `Explainix: Clear API Key` | حذف کلید ذخیره‌شده |
@@ -116,10 +119,10 @@ Explainix «سرویس‌دهنده» و «مدل» را جدا نگه می‌د
 
 - **انتخاب سرویس‌دهنده**: دستور `Explainix: Select AI Provider` یا منوی پنل کناری. با جابه‌جایی بین سرویس‌دهنده‌ها، مدل قبلی هرکدام حفظ می‌شود و با بازگشت، همان مدل بازیابی می‌شود.
 - **انتخاب مدل**: دستور `Explainix: Select AI Model` سرویس‌دهنده و مدل فعلی را نشان می‌دهد و مدل‌های موجود را فهرست می‌کند:
-  - **کشف خودکار** — endpointهای سازگار با OpenAI به‌صورت زنده پرس‌وجو می‌شوند (`GET /models`)؛ وضعیت فهرست در پیکر و پنل کناری مشخص است.
-  - **فهرست پیشنهادی** — وقتی کشف خودکار پشتیبانی نشود (طرح GLM Coding Plan و Codex CLI چنین APIایی ندارند)، مدل‌های رسمی پشتیبانی‌شده نمایش داده می‌شوند: برای Z.AI شامل `glm-4.6`، `glm-4.5-air`، `glm-4.5`؛ برای Codex شامل `gpt-5-codex` و `gpt-5`. پیام واضح نشان می‌دهد فهرست پیشنهادی است.
+  - **کشف خودکار** — endpointهای سازگار با OpenAI به‌صورت زنده کوئری می‌شوند (`GET /models`)؛ کاتالوگ کامل OpenRouter با نام، قیمت و سقف زمینه منتشر می‌شود؛ کش Codex CLI (`$CODEX_HOME/models_cache.json` با پیش‌فرض `~/.codex/models_cache.json`) با `jq` و در نبود آن با JSON-parse بومی خوانده می‌شود. فهرست هنگام باز شدن پنل تنظیمات به‌صورت خودکار و با دکمه‌ی به‌روزرسانی دستی تازه می‌شود.
+  - **فهرست پیشنهادی** — وقتی سرویس‌دهنده‌ای endpoint کشف نداشته باشد (طرح GLM Coding Plan)، مدل‌های رسمی پشتیبانی‌شده نمایش داده می‌شوند: `glm-4.6`، `glm-4.5-air`، `glm-4.5`. برای Codex CLI و OpenRouter **هیچ مدل پیش‌فرض هاردکدی وجود ندارد** — در صورت شکست کشف، مدل خالی می‌ماند تا پیش‌فرض خود CLI/سرویس‌دهنده استفاده شود و هرگز مدل نامعتبری تحمیل نمی‌شود.
   - **ورود دستی** — هر شناسه مدلی را می‌توانید تایپ کنید (در QuickPick یا ورودی پنل کناری). شناسه‌ها اعتبارسنجی می‌شوند.
-- **ذخیره‌ی جدا برای هر سرویس‌دهنده** — مدل فعال به `explainix.model` آینه می‌شود و انتخاب هر سرویس‌دهنده جدا نگه داشته می‌شود (`explainix.openai.model`، `explainix.zai.model`، `explainix.codexCli.model`). ویرایش `explainix.model` در پنل تنظیمات به‌صورت خودکار با سرویس‌دهنده‌ی فعال همگام می‌شود.
+- **ذخیره‌ی جدا برای هر سرویس‌دهنده** — مدل فعال به `explainix.model` آینه می‌شود و انتخاب هر سرویس‌دهنده جدا نگه داشته می‌شود (`explainix.openai.model`، `explainix.zai.model`، `explainix.openrouter.model`، `explainix.codexCli.model`). ویرایش `explainix.model` در پنل تنظیمات به‌صورت خودکار با سرویس‌دهنده‌ی فعال همگام می‌شود.
 - **زمینه‌ی متناسب با مدل** — حجم کدِ زمینه‌ی ارسالی بر اساس پنجره‌ی زمینه‌ی مدل انتخابی محدود می‌شود (مدل‌های ناشناخته بودجه‌ی محافظه‌کارانه‌ی ۳۲هزار توکن می‌گیرند).
 - **جایگزین streaming** — اگر مدلی streaming را نپذیرد، Explainix یک‌بار **با همان مدل** بدون streaming تلاش می‌کند و اطلاع می‌دهد. هرگز مدل را بی‌صدا عوض نمی‌کند.
 - **مدل در دسترس نیست** — پاسخ‌های ۴۰۴ یا «مدل وجود ندارد» به خطای صریح `model_unavailable` با دکمه‌ی **انتخاب مدل دیگر** تبدیل می‌شوند.
@@ -156,13 +159,16 @@ Explainix «سرویس‌دهنده» و «مدل» را جدا نگه می‌د
 ۲. یک‌بار ورود با حساب ChatGPT: `codex login`
 ۳. انتخاب سرویس‌دهنده: **Explainix: Select AI Provider → ChatGPT (Codex CLI)**
 
-سپس Explainix از حالت غیرتعاملیِ مستند‌شده (`codex exec`) استفاده می‌کند: پرامپت روی stdin و پاسخ از stdout خوانده می‌شود. به کلید API نیازی نیست؛ احراز هویت را خودِ CLI انجام می‌دهد.
+سپس Explainix از حالت غیرتعاملیِ مستند‌شده (`codex exec`) استفاده می‌کند: پرامپت روی stdin و پاسخ از stdout خوانده می‌شود. به کلید API نیازی نیست؛ احراز هویت را خودِ CLI انجام می‌دهد (ورود مرورگر با حساب ChatGPT).
+
+**کشف مدل‌ها**: مدل‌های موجود از کش خود CLI خوانده می‌شود — `$CODEX_HOME/models_cache.json` (پیش‌فرض `~/.codex/models_cache.json`) — با `jq -r '.models[].slug'` و در نبود `jq` با JSON-parse بومی. شناسه‌ی مدل‌ها عیناً به `--model` پاس داده می‌شود. اگر کش وجود نداشته باشد یا خالی باشد، Explainix اطلاع می‌دهد و `codexCli.model` را خالی می‌گذارد تا CLI از مدل پیش‌فرض خودش استفاده کند — هیچ‌گاه مدل نامعتبری تحمیل نمی‌شود.
 
 ```json
 {
   "explainix.provider": "codex-cli",
   "explainix.codexCli.path": "codex",
   "explainix.codexCli.args": ["exec", "--skip-git-repo-check", "-"],
+  "explainix.codexCli.model": "",
   "explainix.codexCli.requestTimeoutMs": 180000
 }
 ```
@@ -191,6 +197,45 @@ https://api.z.ai/api/coding/paas/v4
 
 برای دسترسی از چین (سرور داخلی)، `explainix.zai.baseUrl` را روی `https://open.bigmodel.cn/api/paas/v4` بگذارید.
 
+### سرویس‌دهنده‌ی C: OpenRouter
+
+OpenRouter دسترسی به صدها مدل (رایگان و پولی) را از طریق یک API سازگار با OpenAI فراهم می‌کند:
+
+```
+https://openrouter.ai/api/v1
+```
+
+۱. کلید API را در openrouter.ai/keys بسازید.
+۲. دستور **Explainix: Set API Key** را اجرا کنید، *OpenRouter* را انتخاب و کلید را وارد کنید (فقط در SecretStorage ذخیره می‌شود).
+۳. با **Explainix: Select AI Model** مدل را انتخاب کنید — فهرست زنده شامل نام، قیمت به‌ازای توکن و سقف زمینه است (مثلاً `deepseek/deepseek-chat-v1:free · free · 64k ctx`). شناسه‌ی مدل‌ها عیناً حفظ می‌شود، از جمله پسوند `:free`.
+
+تنظیمات (پیش‌فرض‌ها — تا زمانی که مدلی انتخاب نکنید، `openrouter.model` خالی می‌ماند):
+
+```json
+{
+  "explainix.provider": "openrouter",
+  "explainix.openrouter.baseUrl": "https://openrouter.ai/api/v1",
+  "explainix.openrouter.model": "",
+  "explainix.openrouter.requestTimeoutMs": 120000
+}
+```
+
+امکانات: انتخاب‌گر مدل با قابلیت جست‌وجو، به‌روزرسانی دستی کاتالوگ، پاسخ‌های streaming و غیر-streaming (با جایگزینِ همان مدل)، دما و سقف توکن خروجی قابل تنظیم، timeout درخواست، تست اتصال و خطاهای شفاف برای کلید نامعتبر، timeout و محدودیت نرخ. کلید هرگز در لاگ یا رابط کاربری ظاهر نمی‌شود.
+
+---
+
+## 🧰 صف پردازش و مدیریت وظایف
+
+Explainix هرگز شما را منتظر یک درخواست در حال اجرا نگه نمی‌دارد — هر تعداد درخواست (انتخاب / فایل / پروژه) را می‌توانید پشت‌سرهم بفرستید:
+
+- درخواست‌های جدید به‌صورت **خودکار در صف** قرار می‌گیرند و یکی‌یکی در پس‌زمینه اجرا می‌شوند؛ با پایان هر درخواست، مورد بعدی خودکار شروع می‌شود.
+- **مدیریت پردازش‌ها** (کارت پنل کناری یا دستور `Explainix: Show Process Queue`) هر درخواست را با عنوان/توضیح، وضعیت (**در صف / در حال پردازش / تکمیل شد / ناموفق / لغو شد**)، درصد پیشرفت زنده (در صورت وجود)، زمان ثبت، زمان تخمینی باقی‌مانده و موقعیت در صف نشان می‌دهد — کاملاً فارسی و راست‌به‌چپ.
+- عملیات هر درخواست: **لغو**، **تلاش دوباره** (ناموفق/لغوشده)، **حذف**، **جابه‌جایی** (↑/↓). عملیات کلی: **لغو همه**، **پاک‌سازی پایان‌یافته‌ها**.
+- صف **پس از reload ماندگار** است: درخواست‌های در صف پس از راه‌اندازی مجدد از سر گرفته می‌شوند؛ درخواستی که وسط کار قطع شده باشد «ناموفق» با قابلیت تلاش دوباره می‌شود.
+- **جلوگیری از تکرار**: ثبت درخواست یکسان در حالی که همان درخواست در صف/در حال پردازش است، تشخیص داده شده و به‌جای صف دوباره اطلاع داده می‌شود.
+- اعلان‌های پایان و شکست با اکشن‌های **مشاهده** / **تلاش دوباره** ارائه می‌شوند؛ نشان وضعیت در نوار وضعیت (`$(sync) N`) تعداد فعال + در صف را نشان می‌دهد.
+- هنگام ثبت این پیام نمایش داده می‌شود: «درخواست شما به صف پردازش اضافه شد. می‌توانید وضعیت آن را در بخش مدیریت پردازش‌ها مشاهده کنید.» با دکمه‌ی **مشاهده صف پردازش**.
+
 ---
 
 ## 🏗️ معماری
@@ -200,8 +245,9 @@ src/
 ├── extension.ts            # فعال‌سازی و ثبت دستورها
 ├── settings.ts             # خواندن/نوشتن تنظیمات با تایپ کامل
 ├── types.ts                # تایپ‌های مشترک (بدون وابستگی به vscode)
-├── commands/               # explainSelection، explainFile، explainProject
-├── providers/              # انتزاع AIProvider، OpenAI، Z.AI، Codex CLI، کلاینت HTTP
+├── commands/               # explainSelection، explainFile، explainProject (ثبت در صف)
+├── queue/                  # ProcessQueue (حالت)، مجری‌ها، QueueController
+├── providers/              # انتزاع AIProvider، OpenAI، Z.AI، OpenRouter، Codex CLI (+ کشف مدل)، کلاینت HTTP
 ├── analysis/               # CodeAnalyzer، WorkspaceAnalyzer، ContextResolver
 ├── comments/               # CommentFormatter، CommentInserter، LanguageRegistry
 ├── prompts/                # پرامپت توضیح و پرامپت تحلیل پروژه
@@ -267,13 +313,13 @@ npm run compile          # باندل توسعه با esbuild → dist/extension
 npm run lint             # بررسی سخت‌گیرانه‌ی TypeScript
 npm run test:unit        # تست‌های واحد (mocha)
 npm run test:integration # تست‌های یکپارچه داخل VS Code واقعی
-npm run package          # ساخت explainix-1.1.0.vsix
+npm run package          # ساخت explainix-1.2.0.vsix
 ```
 
 نصب بسته‌ی نهایی:
 
 ```bash
-code --install-extension explainix-1.1.0.vsix
+code --install-extension explainix-1.2.0.vsix
 ```
 
 ---

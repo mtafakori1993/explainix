@@ -3,36 +3,18 @@ import { PROVIDER_DISPLAY_NAMES, SECRET_KEY_BY_PROVIDER, ProviderError, type Sec
 import { pickProvider } from '../ui/LanguageSelector';
 import { t } from '../utils/i18n';
 import type { AllSettings } from '../settings';
+import type { QueueSubmitter } from '../queue/types';
 import type { CodeFacts, CommentLanguage } from '../types';
 import { KIND_LABELS } from '../types';
 import { logger } from '../utils/logger';
+
+export { QueueSubmitter };
 
 /** Secret storage surface that can also write (satisfied by SecretManager). */
 export interface SecretWriter extends SecretReader {
   set(key: string, value: string): Promise<void>;
 }
 
-let jobBusy = false;
-
-export function isBusy(): boolean {
-  return jobBusy;
-}
-
-export async function runExclusive<T>(fn: () => Promise<T>): Promise<T | undefined> {
-  if (jobBusy) {
-    const lang = (await import('../settings')).readSettings().language;
-    vscode.window.showInformationMessage(t('busy', lang));
-    return undefined;
-  }
-  jobBusy = true;
-  try {
-    return await fn();
-  } finally {
-    jobBusy = false;
-  }
-}
-
-/** Builds the comment header title, e.g. "Method GetUser" / "تابع GetUser". */
 export function makeTitle(facts: CodeFacts, language: CommentLanguage): string {
   const kind = KIND_LABELS[language][facts.kind] ?? facts.kind;
   return facts.name ? `${kind} ${facts.name}` : kind;

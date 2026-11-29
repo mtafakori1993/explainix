@@ -77,6 +77,13 @@ export function readSettings(): AllSettings {
       model: str(cfg, 'zai.model', 'glm-4.6'),
       requestTimeoutMs: num(cfg, 'zai.requestTimeoutMs', 120_000),
     },
+    openrouter: {
+      baseUrl: str(cfg, 'openrouter.baseUrl', 'https://openrouter.ai/api/v1'),
+      // Empty default: OpenRouter's catalog is discovered live and the user
+      // picks an explicit model — no hardcoded model defaults.
+      model: cfg.get<string>('openrouter.model', ''),
+      requestTimeoutMs: num(cfg, 'openrouter.requestTimeoutMs', 120_000),
+    },
     codexCli: {
       path: str(cfg, 'codexCli.path', 'codex'),
       args: cfg.get<string[]>('codexCli.args', ['exec', '--skip-git-repo-check', '-']),
@@ -91,6 +98,7 @@ export function readSettings(): AllSettings {
   const effectiveModel = resolveEffectiveModel(provider, cfg, {
     openai: runtime.openai.model,
     zai: runtime.zai.model,
+    openrouter: runtime.openrouter.model,
     'codex-cli': runtime.codexCli.model,
   });
   runtime.model = effectiveModel;
@@ -98,6 +106,8 @@ export function readSettings(): AllSettings {
     runtime.openai.model = effectiveModel;
   } else if (provider === 'zai') {
     runtime.zai.model = effectiveModel;
+  } else if (provider === 'openrouter') {
+    runtime.openrouter.model = effectiveModel;
   } else {
     runtime.codexCli.model = effectiveModel;
   }
@@ -151,6 +161,8 @@ export function modelKeyFor(provider: ProviderId): string {
       return 'openai.model';
     case 'zai':
       return 'zai.model';
+    case 'openrouter':
+      return 'openrouter.model';
     case 'codex-cli':
       return 'codexCli.model';
   }

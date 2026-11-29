@@ -3,6 +3,34 @@
 All notable changes to Explainix are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] — OpenRouter, Codex model discovery, Process Queue
+
+### Added
+
+- **OpenRouter provider** — a fully supported AI provider alongside OpenAI-compatible APIs, the Z.AI GLM Coding Plan and the Codex CLI:
+  - Official endpoints (`https://openrouter.ai/api/v1`): live model discovery via `GET /models`, chat via `POST /chat/completions`, bearer authentication (`Authorization: Bearer <key>`).
+  - The API key is stored only in VS Code SecretStorage and never appears in logs, errors or frontend messages.
+  - Dynamic model catalog with names, per-token pricing and context limits; free (`:free`) and paid models are labeled (e.g. `free · 64k ctx`, `$3/M in · $15/M out · 200k ctx`); model IDs are passed through verbatim.
+  - Searchable model selector (QuickPick filtering), manual model-list refresh, streaming and non-streaming responses with the same-model streaming fallback, configurable temperature/max output tokens, request timeouts, connection testing, and standard error classes (auth, rate limit, timeout, model unavailable).
+- **Codex CLI dynamic model discovery** — the hardcoded Codex model list (`gpt-5`, `gpt-5-codex`) is gone:
+  - Available models are read from the Codex CLI's own cache at `$CODEX_HOME/models_cache.json` (default `~/.codex/models_cache.json`), honoring the `CODEX_HOME` environment variable.
+  - Discovery uses `jq -r '.models[].slug'` when installed and falls back to native JSON parsing otherwise; slugs populate the model selector verbatim.
+  - Missing cache files, invalid JSON, missing `jq`, empty model lists and permission errors degrade to a clear notice — Explainix then lets the Codex CLI use its own default model instead of forcing an unsupported one.
+  - The model list refreshes automatically when the provider settings view opens, and a manual refresh action remains available in the model picker.
+  - Compatible with ChatGPT-account (`codex login`) authentication.
+- **Process Queue and Task Manager** — multiple requests can be submitted without waiting for the current one:
+  - Every explain request (selection / file / project) lands in a real, persistent processing queue; the previous "already working on another request" block is replaced by
+    «درخواست شما به صف پردازش اضافه شد. می‌توانید وضعیت آن را در بخش مدیریت پردازش‌ها مشاهده کنید.» with a «مشاهده صف پردازش» action.
+  - Requests execute one at a time in the background; the next queued request starts automatically when the current one finishes.
+  - The sidebar Process Manager shows each request's title/description, status (Queued / Processing / Completed / Failed / Cancelled), real-time progress percentage where available, submission time, estimated remaining time and queue position — with full RTL support for Persian.
+  - Per-request cancel, retry, remove and reorder (up/down), plus Cancel All and Clear Completed; a status-bar badge shows the number of active + pending requests (`Explainix: Show Process Queue` opens it).
+  - The queue survives webview reloads and full window reloads (queued requests resume; a request interrupted by a reload becomes failed with a retry action). Duplicate submissions are detected and rejected while a matching request is queued or processing.
+  - Completion and failure notifications with View / Retry actions; review of results (accept → insert, regenerate, cancel) stays interactive, and streaming is buffered while a review owns the preview panel.
+
+### Fixed
+
+- **HTML-escaped model output** — models that HTML-escape their answers (e.g. `"-"` arriving as `&quot;-&quot;`) are now decoded once at parse time, so explanations, code snippets, inserted comments and the fallback renderer show real text; escaped `<think>` tags are stripped as well, and a double-escape of backticked overview tokens was removed.
+
 ## [1.1.0] — Code Explanation redesign
 
 ### Added

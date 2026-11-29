@@ -24,6 +24,7 @@ function settings(provider: 'openai' | 'zai', baseUrl: string, streaming: boolea
     outputMaxTokens: 512,
     openai: { baseUrl, model: 'fake-model', requestTimeoutMs: 15000 },
     zai: { baseUrl, model: 'glm-4.6', requestTimeoutMs: 15000 },
+    openrouter: { baseUrl: 'https://openrouter.ai/api/v1', model: '', requestTimeoutMs: 15000 },
     codexCli: { path: 'codex', args: ['exec', '-'], model: '', requestTimeoutMs: 15000 },
   };
 }

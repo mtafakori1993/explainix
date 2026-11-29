@@ -6,7 +6,7 @@
  * Pure Node (uses global fetch, Node >= 18) — no vscode runtime import.
  */
 import * as https from 'node:https';
-import type { ModelInfo, UsageInfo } from '../types';
+import type { ModelInfo, ModelPricing, UsageInfo } from '../types';
 import { computeDelayMs, parseRetryAfterMs, sleep } from '../utils/retry';
 import { ProviderError, type CancelLike } from './AIProvider';
 
@@ -23,6 +23,11 @@ export interface ChatApiRequest {
   onChunk?: (text: string) => void;
   /** Label used in error messages, e.g. "OpenAI". */
   label: string;
+  /**
+   * Optional non-secret headers (e.g. OpenRouter attribution headers).
+   * Never used for credentials — auth always flows through `apiKey`.
+   */
+  extraHeaders?: Record<string, string>;
   /**
    * Optional PEM CA bundle for the IPv4-only TLS fallback. Internal seam for
    * tests and self-signed corporate endpoints; never persisted anywhere.
@@ -196,16 +201,17 @@ export async function postChatCompletion(req: ChatApiRequest): Promise<ChatApiRe
 
     let response: Response;
     try {
-      response = await fetch(req.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${req.apiKey}`,
-          Accept: req.stream ? 'text/event-stream' : 'application/json',
-        },
-        body: JSON.stringify(req.body),
-        signal: controller.signal,
-      });
+    response = await fetch(req.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${req.apiKey}`,
+        Accept: req.stream ? 'text/event-stream' : 'application/json',
+        ...(req.extraHeaders ?? {}),
+      },
+      body: JSON.stringify(req.body),
+      signal: controller.signal,
+    });
     } catch (err) {
       cleanup();
       if (req.token.isCancellationRequested) {
@@ -336,8 +342,68 @@ export function joinUrl(baseUrl: string, path: string): string {
 }
 
 /**
+ * Extracts optional model metadata (display name, context length, per-token
+ * pricing) from a `/models` list entry. OpenRouter publishes all three;
+ * plain OpenAI-compatible endpoints publish none — the result stays
+ * undefined-safe.
+ */
+export function parseModelDetails(entry: Record<string, unknown>): Partial<ModelInfo> {
+  const details: Partial<ModelInfo> = {};
+  if (typeof entry.name === 'string' && entry.name.trim().length > 0) {
+    details.name = entry.name.trim();
+  }
+  const contextLength = typeof entry.context_length === 'number' && entry.context_length > 0
+    ? entry.context_length
+    : readNestedNumber(entry.top_provider, 'context_length');
+  if (contextLength !== undefined) {
+    details.contextLength = contextLength;
+  }
+  const pricing = parseModelPricing(entry.pricing);
+  if (pricing) {
+    details.pricing = pricing;
+  }
+  return details;
+}
+
+function readNestedNumber(source: unknown, key: string): number | undefined {
+  if (typeof source !== 'object' || source === null) {
+    return undefined;
+  }
+  const value = (source as Record<string, unknown>)[key];
+  return typeof value === 'number' && value > 0 ? value : undefined;
+}
+
+/** Parses `{ prompt, completion }` per-token price strings/numbers. */
+export function parseModelPricing(raw: unknown): ModelPricing | undefined {
+  if (typeof raw !== 'object' || raw === null) {
+    return undefined;
+  }
+  const obj = raw as Record<string, unknown>;
+  const prompt = asNumber(obj.prompt);
+  const completion = asNumber(obj.completion);
+  if (prompt === undefined || completion === undefined) {
+    return undefined;
+  }
+  return { prompt, completion };
+}
+
+function asNumber(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Fetches the provider's model list (OpenAI-compatible `GET /models`).
- * Returns the raw model ids; callers classify unsupported endpoints.
+ * Returns the model ids plus optional metadata when the provider publishes
+ * it (e.g. OpenRouter names, prices and context limits).
  */
 export async function fetchModels(opts: {
   url: string;
@@ -345,6 +411,7 @@ export async function fetchModels(opts: {
   timeoutMs: number;
   token: CancelLike;
   label: string;
+  extraHeaders?: Record<string, string>;
 }): Promise<ModelInfo[]> {
   const controller = new AbortController();
   let timedOut = false;
@@ -360,6 +427,7 @@ export async function fetchModels(opts: {
       headers: {
         Authorization: `Bearer ${opts.apiKey}`,
         Accept: 'application/json',
+        ...(opts.extraHeaders ?? {}),
       },
       signal: controller.signal,
     });
@@ -387,10 +455,13 @@ export async function fetchModels(opts: {
     if (Array.isArray(data)) {
       for (const entry of data) {
         if (typeof entry === 'object' && entry !== null) {
-          const id = (entry as { id?: unknown }).id;
-          const ownedBy = (entry as { owned_by?: unknown }).owned_by;
+          const obj = entry as Record<string, unknown>;
+          const id = obj.id;
+          const ownedBy = obj.owned_by;
           if (typeof id === 'string' && id.length > 0) {
-            models.push({ id, ownedBy: typeof ownedBy === 'string' ? ownedBy : undefined });
+            const model: ModelInfo = { id, ownedBy: typeof ownedBy === 'string' ? ownedBy : undefined };
+            Object.assign(model, parseModelDetails(obj));
+            models.push(model);
           }
         } else if (typeof entry === 'string' && entry.length > 0) {
           models.push({ id: entry });
@@ -458,6 +529,7 @@ export async function postViaNodeHttpsIpv4(
     Authorization: `Bearer ${req.apiKey}`,
     Accept: req.stream ? 'text/event-stream' : 'application/json',
     'Content-Length': String(Buffer.byteLength(payload)),
+    ...(req.extraHeaders ?? {}),
   };
 
   const classifyStatus = (status: number, errText: string): ProviderError => {

@@ -30,7 +30,6 @@ export type MessageKey =
   | 'fileHeaderExists'
   | 'projectDone'
   | 'undoHint'
-  | 'busy'
   | 'languageChanged'
   | 'depthChanged'
   | 'providerChanged'
@@ -45,6 +44,7 @@ export type MessageKey =
   | 'modelRefresh'
   | 'modelManualEntry'
   | 'modelManualPrompt'
+  | 'modelManualNoExample'
   | 'modelInvalidId'
   | 'modelSelected'
   | 'modelsRefreshed'
@@ -54,7 +54,20 @@ export type MessageKey =
   | 'testConnectionOk'
   | 'testConnectionFailed'
   | 'modelUnavailable'
-  | 'selectOtherModel';
+  | 'selectOtherModel'
+  | 'queuedAdded'
+  | 'viewQueue'
+  | 'duplicateQueued'
+  | 'jobCompleted'
+  | 'jobFailed'
+  | 'jobView'
+  | 'queueCancelledAll'
+  | 'queueCleared'
+  | 'queueRetryQueued'
+  | 'queueReviewBusy'
+  | 'queueJobDocMissing'
+  | 'queueJobStale'
+  | 'queueInterrupted';
 
 type Dict = Record<MessageKey, string>;
 
@@ -87,7 +100,6 @@ const en: Dict = {
   fileHeaderExists: 'This file already has an Explainix overview comment.',
   projectDone: 'Project explanation generated as a Markdown document.',
   undoHint: 'Undo with Ctrl+Z',
-  busy: 'Explainix is already working on another request. Please wait or cancel it first.',
   languageChanged: 'Comment language set to {language}.',
   depthChanged: 'Explanation depth set to {depth}.',
   providerChanged: 'AI provider set to {provider}.',
@@ -104,6 +116,7 @@ const en: Dict = {
   modelRefresh: '$(refresh) Refresh model list',
   modelManualEntry: '$(pencil) Enter a model ID manually…',
   modelManualPrompt: 'Model ID for {provider} (e.g. {example})',
+  modelManualNoExample: 'Type the exact model ID (copied from the provider)',
   modelInvalidId: 'Enter a valid model ID (no spaces or angle brackets).',
   modelSelected: 'Model for {provider} set to "{model}".',
   modelsRefreshed: 'Model list refreshed: {count} models ({source}).',
@@ -114,6 +127,20 @@ const en: Dict = {
   testConnectionFailed: '✗ Connection test failed: {message}',
   modelUnavailable: 'The selected model "{model}" is not available on this provider/plan.',
   selectOtherModel: 'Select another model',
+  queuedAdded:
+    'Your request was added to the processing queue. You can follow its status in the Process Manager.',
+  viewQueue: 'View processing queue',
+  duplicateQueued: 'This request is already queued or processing.',
+  jobCompleted: 'Processing "{title}" completed.',
+  jobFailed: 'Processing "{title}" failed: {message}',
+  jobView: 'View',
+  queueCancelledAll: 'All queued requests were cancelled.',
+  queueCleared: 'Finished processes were cleared.',
+  queueRetryQueued: 'The request was re-queued.',
+  queueReviewBusy: 'A review is already open — finish it first (the result stays in the Process Manager).',
+  queueJobDocMissing: 'The document for this request is no longer available.',
+  queueJobStale: 'The code changed since this request was submitted — the explanation may no longer align. Re-select and submit again if needed.',
+  queueInterrupted: 'interrupted by reload — use Retry to run it again',
 };
 
 const fa: Dict = {
@@ -144,7 +171,6 @@ const fa: Dict = {
   fileHeaderExists: 'این فایل از قبل توضیح مرور Explainix را دارد.',
   projectDone: 'توضیح پروژه به‌صورت یک سند Markdown تولید شد.',
   undoHint: 'بازگردانی با Ctrl+Z',
-  busy: 'Explainix در حال پردازش یک درخواست دیگر است. لطفاً صبر کنید یا ابتدا آن را لغو کنید.',
   languageChanged: 'زبان کامنت‌ها روی {language} تنظیم شد.',
   depthChanged: 'سطح توضیح روی {depth} تنظیم شد.',
   providerChanged: 'سرویس‌دهنده روی {provider} تنظیم شد.',
@@ -161,6 +187,7 @@ const fa: Dict = {
   modelRefresh: '$(refresh) به‌روزرسانی فهرست مدل‌ها',
   modelManualEntry: '$(pencil) وارد کردن شناسه مدل به‌صورت دستی…',
   modelManualPrompt: 'شناسه مدل برای {provider} (مثلاً {example})',
+  modelManualNoExample: 'شناسه دقیق مدل را وارد کنید (کپی‌شده از سرویس‌دهنده)',
   modelInvalidId: 'شناسه مدل معتبر وارد کنید (بدون فاصله یا علامت <>).',
   modelSelected: 'مدل {provider} روی «{model}» تنظیم شد.',
   modelsRefreshed: 'فهرست مدل‌ها به‌روزرسانی شد: {count} مدل ({source}).',
@@ -171,6 +198,20 @@ const fa: Dict = {
   testConnectionFailed: '✗ آزمایش اتصال ناموفق بود: {message}',
   modelUnavailable: 'مدل انتخاب‌شده «{model}» روی این سرویس‌دهنده/اشتراک در دسترس نیست.',
   selectOtherModel: 'انتخاب مدل دیگر',
+  queuedAdded:
+    'درخواست شما به صف پردازش اضافه شد. می‌توانید وضعیت آن را در بخش مدیریت پردازش‌ها مشاهده کنید.',
+  viewQueue: 'مشاهده صف پردازش',
+  duplicateQueued: 'این درخواست از قبل در صف پردازش وجود دارد.',
+  jobCompleted: 'پردازش «{title}» تکمیل شد.',
+  jobFailed: 'پردازش «{title}» ناموفق بود: {message}',
+  jobView: 'مشاهده',
+  queueCancelledAll: 'تمام درخواست‌های در صف لغو شدند.',
+  queueCleared: 'پردازش‌های پایان‌یافته پاک شدند.',
+  queueRetryQueued: 'درخواست دوباره به صف اضافه شد.',
+  queueReviewBusy: 'یک بازبینی از قبل باز است — ابتدا همان را تمام کنید (نتیجه در مدیریت پردازش‌ها می‌ماند).',
+  queueJobDocMissing: 'سند مربوط به این درخواست دیگر در دسترس نیست.',
+  queueJobStale: 'کد از زمان ثبت این درخواست تغییر کرده است؛ ممکن است توضیح دیگر منطبق نباشد. در صورت نیاز دوباره انتخاب و ارسال کنید.',
+  queueInterrupted: 'به دلیل بارگذاری مجدد قطع شد — برای اجرای دوباره از «تلاش دوباره» استفاده کنید',
 };
 
 const dictionaries: Record<CommentLanguage, Dict> = { en, fa };

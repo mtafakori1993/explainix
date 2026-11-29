@@ -16,9 +16,11 @@ import { setApiKeyFlow, testConnectionFlow } from './commands/shared';
 import { syncModelAfterProviderSwitch } from './settings';
 import { pickModel } from './ui/ModelSelector';
 import { t } from './utils/i18n';
+import { QueueController } from './queue/QueueController';
 
 export interface ExplainixApi {
   secrets: SecretManager;
+  queue: QueueController;
 }
 
 export function activate(context: vscode.ExtensionContext): ExplainixApi {
@@ -47,16 +49,30 @@ export function activate(context: vscode.ExtensionContext): ExplainixApi {
       await vscode.workspace.getConfiguration('explainix').update('commentLanguage', language, vscode.ConfigurationTarget.Global);
     },
   });
-  const deps: ExplainDeps = { secrets, preview };
 
   const statusBar = new ExplainixStatusBar();
   const decorations = new DecorationController();
-  const view = new ExplainixView(context.extensionUri, secrets);
+
+  // Process Queue: background execution of explain requests with a persistent,
+  // cancelable queue. Explain commands submit here instead of blocking.
+  const queue = new QueueController(context, { secrets, preview });
+  const deps: ExplainDeps = { secrets, preview };
+
+  const view = new ExplainixView(context.extensionUri, secrets, queue);
+  queue.attachView(view);
+
+  // Process-manager badge in the status bar: active + pending request count.
+  const queueStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 89);
+  queueStatusBar.name = 'Explainix Process Manager';
+  queue.attachStatusBar(queueStatusBar);
 
   const registrations: vscode.Disposable[] = [
-    vscode.commands.registerCommand('explainix.explainSelection', createExplainSelectionCommand(deps)),
-    vscode.commands.registerCommand('explainix.explainFile', createExplainFileCommand(deps)),
-    vscode.commands.registerCommand('explainix.explainProject', createExplainProjectCommand(deps)),
+    queueStatusBar,
+    { dispose: () => queue.dispose() },
+    vscode.commands.registerCommand('explainix.explainSelection', createExplainSelectionCommand(deps, queue)),
+    vscode.commands.registerCommand('explainix.explainFile', createExplainFileCommand(deps, queue)),
+    vscode.commands.registerCommand('explainix.explainProject', createExplainProjectCommand(deps, queue)),
+    vscode.commands.registerCommand('explainix.showProcesses', () => queue.showProcesses()),
     vscode.commands.registerCommand('explainix.selectLanguage', async () => {
       const language = await pickLanguage();
       if (language) {
@@ -90,8 +106,11 @@ export function activate(context: vscode.ExtensionContext): ExplainixApi {
     vscode.commands.registerCommand('explainix.selectModel', async () => {
       const settings = readSettings();
       const provider = createProvider(settings.runtime, deps.secrets);
+      // Manual-entry examples: only for providers with a stable, officially
+      // documented default. Codex CLI and OpenRouter get none — their model
+      // sets are discovered dynamically and must not be hardcoded here.
       const example =
-        settings.provider === 'openai' ? 'gpt-4o-mini' : settings.provider === 'zai' ? 'glm-4.6' : 'gpt-5-codex';
+        settings.provider === 'openai' ? 'gpt-4o-mini' : settings.provider === 'zai' ? 'glm-4.6' : '';
       const model = await pickModel({ provider, providerId: settings.provider, exampleModelId: example });
       if (model) {
         vscode.window.showInformationMessage(
@@ -158,7 +177,7 @@ export function activate(context: vscode.ExtensionContext): ExplainixApi {
   statusBar.refresh();
 
   logger.info('Explainix activated.');
-  return { secrets };
+  return { secrets, queue };
 }
 
 export function deactivate(): void {

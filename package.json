@@ -2,7 +2,7 @@
   "name": "explainix",
   "displayName": "Explainix — AI Code Tutor",
   "description": "AI-powered code tutor: explains selected code with educational comments in Persian (فارسی) or English, without ever changing your code.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": "mtafakori1993",
   "license": "MIT",
   "icon": "media/explainix-logo.png",
@@ -25,7 +25,9 @@
     "openai",
     "glm",
     "z.ai",
-    "codex"
+    "codex",
+    "openrouter",
+    "queue"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [],
@@ -90,6 +92,11 @@
         "command": "explainix.testConnection",
         "title": "Explainix: Test Connection — تست اتصال",
         "category": "Explainix"
+      },
+      {
+        "command": "explainix.showProcesses",
+        "title": "Explainix: Show Process Queue — مشاهده صف پردازش",
+        "category": "Explainix"
       }
     ],
     "keybindings": [
@@ -149,6 +156,9 @@
         },
         {
           "command": "explainix.testConnection"
+        },
+        {
+          "command": "explainix.showProcesses"
         }
       ]
     },
@@ -208,12 +218,14 @@
           "enum": [
             "openai",
             "zai",
+            "openrouter",
             "codex-cli"
           ],
           "default": "openai",
           "enumDescriptions": [
             "OpenAI-compatible API (API key stored in SecretStorage)",
             "Z.AI GLM Coding Plan (official coding endpoint)",
+            "OpenRouter (dynamic model catalog, free and paid models)",
             "ChatGPT subscription via the official Codex CLI"
           ],
           "description": "Which AI provider to use for generating explanations."
@@ -221,7 +233,7 @@
         "explainix.model": {
           "type": "string",
           "default": "",
-          "markdownDescription": "AI model used for explanations. This mirrors the model of the **active** provider and is kept in sync with the per-provider preferences (`explainix.openai.model`, `explainix.zai.model`, `explainix.codexCli.model`), so switching providers restores each provider’s previous model. Leave empty to use the provider default. Change it with **Explainix: Select AI Model**, the Explainix sidebar, or here."
+          "markdownDescription": "AI model used for explanations. This mirrors the model of the **active** provider and is kept in sync with the per-provider preferences (`explainix.openai.model`, `explainix.zai.model`, `explainix.openrouter.model`, `explainix.codexCli.model`), so switching providers restores each provider’s previous model. Leave empty to use the provider default. Change it with **Explainix: Select AI Model**, the Explainix sidebar, or here."
         },
         "explainix.insertMode": {
           "type": "string",
@@ -299,6 +311,22 @@
           "default": 120000,
           "description": "Request timeout (ms) for the Z.AI provider."
         },
+        "explainix.openrouter.baseUrl": {
+          "type": "string",
+          "default": "https://openrouter.ai/api/v1",
+          "description": "OpenRouter API base URL (models: GET {baseUrl}/models, chat: POST {baseUrl}/chat/completions)."
+        },
+        "explainix.openrouter.model": {
+          "type": "string",
+          "default": "",
+          "description": "OpenRouter model ID (e.g. a discovered free or paid model).",
+          "markdownDescription": "Model used with OpenRouter, chosen from the live `/models` catalog (ids are preserved verbatim, including `:free` suffixes). Stored per provider — switching providers keeps this choice and restores it when you switch back. Use **Explainix: Select AI Model** to pick from discovered models."
+        },
+        "explainix.openrouter.requestTimeoutMs": {
+          "type": "integer",
+          "default": 120000,
+          "description": "Request timeout (ms) for the OpenRouter provider."
+        },
         "explainix.codexCli.path": {
           "type": "string",
           "default": "codex",
@@ -319,8 +347,8 @@
         "explainix.codexCli.model": {
           "type": "string",
           "default": "",
-          "description": "Optional model override passed to the Codex CLI (appended as '--model <name>' when non-empty).",
-          "markdownDescription": "Model passed to the Codex CLI via --model (empty = CLI default). Stored per provider — switching providers keeps this choice and restores it when you switch back."
+          "description": "Optional model override passed to the Codex CLI (appended as '--model <name>' when non-empty). Empty = the CLI's own default model.",
+          "markdownDescription": "Model passed to the Codex CLI via --model. Discovered model IDs come from the CLI's own cache (`$CODEX_HOME/models_cache.json`, default `~/.codex/models_cache.json`) and are passed through verbatim; empty = the CLI uses its default model. Stored per provider — switching providers keeps this choice and restores it when you switch back."
         },
         "explainix.codexCli.requestTimeoutMs": {
           "type": "integer",

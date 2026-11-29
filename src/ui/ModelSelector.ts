@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { ModelListResult, ModelSource, ProviderId } from '../types';
-import { isValidModelId } from '../utils/modelCapabilities';
+import { formatModelDetails, isValidModelId } from '../utils/modelCapabilities';
 import { applyModelSelection, readSettings } from '../settings';
 import { t } from '../utils/i18n';
 import type { AIProvider } from '../providers/AIProvider';
@@ -8,6 +8,7 @@ import type { AIProvider } from '../providers/AIProvider';
 export interface PickModelContext {
   provider: AIProvider;
   providerId: ProviderId;
+  /** Example id shown in the manual-entry prompt; empty → generic prompt. */
   exampleModelId: string;
 }
 
@@ -61,9 +62,16 @@ export async function pickModel(ctx: PickModelContext): Promise<string | undefin
     ];
     for (const model of list.models) {
       const isCurrent = model.id === current || (ctx.providerId === 'codex-cli' && current === 'codex default' && model.id === settings.runtime.codexCli.model);
+      const details = formatModelDetails(model);
+      const description = [isCurrent ? t('modelCurrent', settings.language) : undefined, model.ownedBy]
+        .filter(Boolean)
+        .join(' · ');
       items.push({
         label: `${isCurrent ? '✓ ' : '$(symbol-variable) '}${model.id}`,
-        description: isCurrent ? t('modelCurrent', settings.language) : model.ownedBy,
+        description: description.length > 0 ? description : undefined,
+        detail: [model.name && model.name !== model.id ? model.name : undefined, details || undefined]
+          .filter(Boolean)
+          .join(' — ') || undefined,
         value: model.id,
       });
     }
@@ -95,12 +103,13 @@ export async function pickModel(ctx: PickModelContext): Promise<string | undefin
       continue; // loop re-fetches the list
     }
     if (picked.action === 'manual') {
+      const hasExample = ctx.exampleModelId.length > 0;
       const manual = await vscode.window.showInputBox({
         title: t('modelManualPrompt', settings.language, {
           provider: ctx.provider.displayName,
           example: ctx.exampleModelId,
         }),
-        placeHolder: ctx.exampleModelId,
+        placeHolder: hasExample ? ctx.exampleModelId : t('modelManualNoExample', settings.language),
         ignoreFocusOut: true,
         validateInput: (value) =>
           isValidModelId(value) ? undefined : t('modelInvalidId', settings.language),

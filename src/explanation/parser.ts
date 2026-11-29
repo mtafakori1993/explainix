@@ -56,6 +56,50 @@ const LIST_PREFIX = /^\s*(?:[-*•·]|[۰-۹0-9]+\s*[.)]|[a-z][.)])\s*/i;
 const COMMENT_PREFIX = /^\s*(?:\/\/\/|\/\/!|\/\/|#|--|;;|;|\*|\/\*\*?|\*\/|<!--)\s?/;
 const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 
+/** Named HTML entities models most often emit when they HTML-escape output. */
+const NAMED_ENTITIES: Record<string, string> = {
+  quot: '"',
+  apos: "'",
+  lt: '<',
+  gt: '>',
+  nbsp: ' ',
+  hellip: '…',
+  mdash: '—',
+  ndash: '–',
+  laquo: '«',
+  raquo: '»',
+  bull: '•',
+  middot: '·',
+};
+
+function fromCodePoint(cp: number, original: string): string {
+  return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff && !Number.isNaN(String.fromCodePoint(cp))
+    ? String.fromCodePoint(cp)
+    : original;
+}
+
+/**
+ * Decodes HTML entities from model output in a single pass.
+ *
+ * Some models HTML-escape their answers (e.g. `"-"` arrives as
+ * `&quot;-&quot;`), which would otherwise be rendered literally after the
+ * downstream HTML escaping. Decoding is safe: the render pipeline escapes
+ * again for display, so resurrected `<`/`&` can never inject markup.
+ * `&amp;` is decoded last so intentionally escaped text (like the literal
+ * string `&quot;`) survives exactly one decode pass. Unknown entities are
+ * left untouched.
+ */
+export function decodeHtmlEntities(text: string): string {
+  if (!text || !text.includes('&')) {
+    return text;
+  }
+  return text
+    .replace(/&#x([0-9a-f]+);/gi, (m, hex: string) => fromCodePoint(parseInt(hex, 16), m))
+    .replace(/&#(\d+);/g, (m, dec: string) => fromCodePoint(parseInt(dec, 10), m))
+    .replace(/&([a-z]+);/gi, (m, name: string) => NAMED_ENTITIES[name.toLowerCase()] ?? m)
+    .replace(/&amp;/g, '&');
+}
+
 function toAsciiDigits(s: string): string {
   return s.replace(/[۰-۹]/g, (d) => String(PERSIAN_DIGITS.indexOf(d)));
 }
@@ -195,12 +239,16 @@ const MAX_STEPS = 16;
  * Never throws; degrades to `structured: false` fallback rendering.
  */
 export function parseStructuredExplanation(raw: string): StructuredExplanation {
-  const result = emptyExplanation(raw);
   if (!raw || raw.trim() === '') {
-    return result;
+    return emptyExplanation(raw);
   }
+  // Models sometimes HTML-escape their output ("-" as &quot;-&quot;) —
+  // decode once up front so sections, snippets, comments and the plain-text
+  // fallback (ex.raw) all show real text.
+  const text = decodeHtmlEntities(raw);
+  const result = emptyExplanation(text);
 
-  const lines = tokenize(raw);
+  const lines = tokenize(text);
   let current: SectionKey | undefined;
   let lastStep: ExplanationStep | undefined;
   const overviewLines: string[] = [];
